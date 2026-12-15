@@ -52,7 +52,7 @@ register the best model, and promote it with an alias.
 | CLI | `mlops-lab up`, `mlops-lab demo`, `mlops-lab reset` |
 
 Planned next: pipelines and one-click model serving, a feature store, drift monitoring, and an
-optional team mode with users and audit logs. See [CHANGELOG.md](CHANGELOG.md).
+optional team mode with users and audit logs. See the [changelog](https://github.com/Arivudainambi03/mlops-lab/blob/master/CHANGELOG.md).
 
 ## Where your data lives
 

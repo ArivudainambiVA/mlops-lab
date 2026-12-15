@@ -39,6 +39,12 @@ dev = [
     "mypy>=1.10",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Arivudainambi03/mlops-lab"
+Source = "https://github.com/Arivudainambi03/mlops-lab"
+Issues = "https://github.com/Arivudainambi03/mlops-lab/issues"
+Changelog = "https://github.com/Arivudainambi03/mlops-lab/blob/master/CHANGELOG.md"
+
 [project.scripts]
 mlops-lab = "mlops_lab.cli:main"
 
