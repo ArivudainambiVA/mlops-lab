@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alias, empty %}
+{% block title %}Models{% endblock %}
+{% block content %}
+<h1>Models</h1>
+{% if models %}
+<div class="card flush table-wrap">
+  <table>
+    <thead><tr><th>Name</th><th>Versions</th><th>Latest</th><th>Aliases</th><th>Created</th></tr></thead>
+    <tbody>
+    {% for model in models %}
+      <tr>
+        <td><a href="/models/{{ model.name }}">{{ model.name }}</a></td>
+        <td>{{ model.versions|length }}</td>
+        <td>v{{ model.latest.version }}</td>
+        <td>{% for v in model.versions %}{% for a in v.aliases %}{{ alias(a) }} <span class="muted">v{{ v.version }}</span> {% endfor %}{% endfor %}</td>
+        <td class="muted">{{ model.created_at|when }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+  {{ empty("No registered models yet. Open a run that logged a model and register it from its page.") }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, alias, empty %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<h1>Overview</h1>
+
+<div class="stats">
+  <a class="stat" href="/experiments"><span class="stat-value">{{ experiments|length }}</span><span class="stat-label">Experiments</span></a>
+  <a class="stat" href="/experiments"><span class="stat-value">{{ run_count }}</span><span class="stat-label">Runs</span></a>
+  <a class="stat" href="/models"><span class="stat-value">{{ models|length }}</span><span class="stat-label">Registered models</span></a>
+</div>
+
+{% if not recent_runs and not models %}
+  {{ empty("Nothing here yet. Load some sample runs to explore the UI, then follow the guided lab.", "mlops-lab demo") }}
+{% endif %}
+
+{% if recent_runs %}
+<section>
+  <h2>Recent runs</h2>
+  <div class="card flush table-wrap">
+    <table>
+      <thead><tr><th>Run</th><th>Experiment</th><th>Status</th><th>Started</th></tr></thead>
+      <tbody>
+      {% for run in recent_runs %}
+        <tr>
+          <td><a href="/runs/{{ run.id }}">{{ run.name }}</a></td>
+          <td><a href="/experiments/{{ run.experiment_id }}">{{ experiment_names[run.experiment_id] }}</a></td>
+          <td>{{ status(run.status) }}</td>
+          <td class="muted">{{ run.start_time|when }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if models %}
+<section>
+  <h2>Models</h2>
+  <div class="card flush table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Latest</th><th>Aliases</th></tr></thead>
+      <tbody>
+      {% for model in models %}
+        <tr>
+          <td><a href="/models/{{ model.name }}">{{ model.name }}</a></td>
+          <td>v{{ model.latest.version }}</td>
+          <td>{% for v in model.versions %}{% for a in v.aliases %}{{ alias(a) }} <span class="muted">v{{ v.version }}</span> {% endfor %}{% endfor %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

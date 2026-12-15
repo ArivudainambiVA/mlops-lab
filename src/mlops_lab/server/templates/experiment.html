@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, empty %}
+{% block title %}{{ experiment.name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/experiments">Experiments</a> / </p>
+<h1>{{ experiment.name }}</h1>
+
+{% if runs %}
+<form method="get" action="/compare">
+  <div class="toolbar">
+    <span class="muted">{{ runs|length }} run{{ "" if runs|length == 1 else "s" }}. Tick runs to compare them side by side (up to 6).</span>
+    <button class="btn" type="submit">Compare selected</button>
+  </div>
+  <div class="card flush table-wrap">
+    <table>
+      <thead>
+        {% if param_keys or metric_keys %}
+        <tr class="group">
+          <th colspan="5"></th>
+          {% if param_keys %}<th colspan="{{ param_keys|length }}">Parameters</th>{% endif %}
+          {% if metric_keys %}<th colspan="{{ metric_keys|length }}">Metrics</th>{% endif %}
+        </tr>
+        {% endif %}
+        <tr>
+          <th></th><th>Run</th><th>Status</th><th>Started</th><th>Duration</th>
+          {% for k in param_keys %}<th>{{ k }}</th>{% endfor %}
+          {% for k in metric_keys %}<th>{{ k }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+      {% for run in runs %}
+        <tr>
+          <td><input type="checkbox" name="run" value="{{ run.id }}" aria-label="Select {{ run.name }}"></td>
+          <td><a href="/runs/{{ run.id }}">{{ run.name }}</a></td>
+          <td>{{ status(run.status) }}</td>
+          <td class="muted">{{ run.start_time|when }}</td>
+          <td class="muted">{{ run|duration }}</td>
+          {% for k in param_keys %}<td>{{ run.params.get(k, "-") }}</td>{% endfor %}
+          {% for k in metric_keys %}<td class="num">{{ run.metrics[k]|number if k in run.metrics else "-" }}</td>{% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</form>
+{% else %}
+  {{ empty("This experiment has no runs yet.") }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Experiments{% endblock %}
+{% block content %}
+<h1>Experiments</h1>
+{% if experiments %}
+<div class="card flush table-wrap">
+  <table>
+    <thead><tr><th>Name</th><th>Runs</th><th>Created</th></tr></thead>
+    <tbody>
+    {% for e in experiments %}
+      <tr>
+        <td><a href="/experiments/{{ e.id }}">{{ e.name }}</a></td>
+        <td>{{ e.run_count }}</td>
+        <td class="muted">{{ e.created_at|when }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+  {{ empty("No experiments yet. Create one from Python, or load sample data.", "mlops-lab demo") }}
+{% endif %}
+{% endblock %}

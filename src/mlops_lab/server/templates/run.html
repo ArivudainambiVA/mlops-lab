@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, alias %}
+{% block title %}{{ run.name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/experiments">Experiments</a> / <a href="/experiments/{{ experiment.id }}">{{ experiment.name }}</a> /</p>
+<h1>{{ run.name }} {{ status(run.status) }}</h1>
+<p class="muted meta">Started {{ run.start_time|when }} &middot; Duration {{ run|duration }} &middot; <code>{{ run.id }}</code></p>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Parameters</h2>
+    {% if run.params %}
+    <table class="kv">
+      {% for k, v in run.params.items()|sort %}<tr><th>{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}
+    </table>
+    {% else %}<p class="muted">No parameters logged.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Metrics</h2>
+    {% if run.metrics %}
+    <table class="kv">
+      {% for k, v in run.metrics.items()|sort %}<tr><th>{{ k }}</th><td class="num">{{ v|number }}</td></tr>{% endfor %}
+    </table>
+    <p class="muted hint">Latest value of each metric.</p>
+    {% else %}<p class="muted">No metrics logged.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Artifacts</h2>
+    {% if artifacts %}
+    <ul class="files">
+      {% for a in artifacts %}<li><a href="/runs/{{ run.id }}/artifacts/{{ a }}">{{ a }}</a></li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted">No artifacts logged.</p>{% endif %}
+  </section>
+</div>
+
+{% if logged_models or registered %}
+<section class="card">
+  <h2>Model registry</h2>
+  {% for v in registered %}
+    <p>Registered as <a href="/models/{{ v.model_name }}">{{ v.model_name }}</a> version {{ v.version }}
+      {% for a in v.aliases %}{{ alias(a) }} {% endfor %}</p>
+  {% endfor %}
+  {% for name in logged_models %}
+  <form class="inline" method="post" action="/runs/{{ run.id }}/register">
+    <input type="hidden" name="model" value="{{ name }}">
+    <label>Register <code>{{ name }}</code> as
+      <input type="text" name="name" placeholder="model name, e.g. house-price" required pattern="[\w.\-]{1,64}"></label>
+    <button class="btn" type="submit">Register</button>
+  </form>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if charts %}
+<h2>Metric history</h2>
+<div class="grid-2">
+  {% for key, chart in charts.items() %}
+  <section class="card">
+    <div class="chart-head"><h3>{{ key }}</h3><span class="muted">latest {{ run.metrics[key]|number }}</span></div>
+    {{ chart }}
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

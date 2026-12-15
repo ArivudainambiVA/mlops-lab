@@ -1,0 +1,10 @@
+{% macro status(value) %}<span class="badge badge-{{ value|lower }}">{{ value|lower }}</span>{% endmacro %}
+
+{% macro alias(name) %}<span class="alias alias-{{ name if name in ('production', 'staging') else 'other' }}">{{ name }}</span>{% endmacro %}
+
+{% macro empty(message, command=none) %}
+<div class="empty">
+  <p>{{ message }}</p>
+  {% if command %}<pre class="code">{{ command }}</pre>{% endif %}
+</div>
+{% endmacro %}

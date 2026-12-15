@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import alias %}
+{% block title %}{{ model.name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/models">Models</a> / </p>
+<h1>{{ model.name }}</h1>
+{% if model.description %}<p class="muted">{{ model.description }}</p>{% endif %}
+
+<div class="card flush table-wrap">
+  <table>
+    <thead><tr><th>Version</th><th>Created</th><th>Source run</th><th>Aliases</th><th>Set alias</th></tr></thead>
+    <tbody>
+    {% for v in model.versions %}
+      <tr>
+        <td><strong>v{{ v.version }}</strong></td>
+        <td class="muted">{{ v.created_at|when }}</td>
+        <td><a href="/runs/{{ v.run_id }}">{{ v.run_id[:8] }}</a></td>
+        <td>
+          {% for a in v.aliases %}
+          <form class="chip-form" method="post" action="/models/{{ model.name }}/aliases/{{ a }}/delete">
+            {{ alias(a) }}<button class="chip-x" type="submit" title="Remove alias {{ a }}" aria-label="Remove alias {{ a }}">&times;</button>
+          </form>
+          {% endfor %}
+        </td>
+        <td>
+          <form class="inline" method="post" action="/models/{{ model.name }}/aliases">
+            <input type="hidden" name="version" value="{{ v.version }}">
+            <input type="text" name="alias" list="common-aliases" placeholder="alias" required pattern="[\w.\-]{1,64}">
+            <button class="btn btn-small" type="submit">Set</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <datalist id="common-aliases"><option value="staging"><option value="production"></datalist>
+</div>
+
+<section class="card">
+  <h2>Load it from Python</h2>
+  <pre class="code">import mlops_lab as lab
+
+model = lab.load_model("models:/{{ model.name }}/{{ model.latest.version }}")   # a fixed version
+model = lab.load_model("models:/{{ model.name }}@production")     # follows the alias</pre>
+</section>
+{% endblock %}

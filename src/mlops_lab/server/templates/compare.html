@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Compare runs{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/experiments">Experiments</a> / </p>
+<h1>Compare runs</h1>
+
+<div class="card flush table-wrap">
+  <table>
+    <thead>
+      <tr><th></th>{% for run in runs %}<th><span class="swatch s{{ loop.index0 }}"></span><a href="/runs/{{ run.id }}">{{ run.name }}</a></th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% if param_rows %}<tr class="group"><th colspan="{{ runs|length + 1 }}">Parameters (rows that differ are highlighted)</th></tr>{% endif %}
+      {% for key, values in param_rows %}
+      <tr{% if values|unique|list|length > 1 %} class="diff"{% endif %}>
+        <th>{{ key }}</th>{% for v in values %}<td>{{ v }}</td>{% endfor %}
+      </tr>
+      {% endfor %}
+      {% if metric_rows %}<tr class="group"><th colspan="{{ runs|length + 1 }}">Metrics (latest value)</th></tr>{% endif %}
+      {% for key, values in metric_rows %}
+      <tr>
+        <th>{{ key }}</th>{% for v in values %}<td class="num">{{ v|number if v is not none else "-" }}</td>{% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if charts %}
+<h2>Metric history</h2>
+<div class="grid-2">
+  {% for key, chart in charts.items() %}
+  <section class="card"><h3>{{ key }}</h3>{{ chart }}</section>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

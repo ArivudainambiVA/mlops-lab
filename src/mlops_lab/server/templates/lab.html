@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Lab{% endblock %}
+{% block content %}
+<h1>Lab 1: from experiment to a production model</h1>
+<p class="lead">About 10 minutes. You will compare training runs, pick the best one, register it
+as a model and promote it with an alias, which is the core loop of MLOps.</p>
+
+<section class="card">
+  <h2>Key ideas</h2>
+  <dl class="terms">
+    <dt>Experiment</dt><dd>A named group of related runs, such as one modelling problem.</dd>
+    <dt>Run</dt><dd>One execution of your training code, with the settings and results it produced.</dd>
+    <dt>Parameter</dt><dd>An input setting you chose, like <code>learning_rate</code>. It never changes after it is logged.</dd>
+    <dt>Metric</dt><dd>A number measured during or after training, like <code>test_mse</code>. It can be logged per step.</dd>
+    <dt>Artifact</dt><dd>A file a run produced: a model, a chart, a CSV.</dd>
+    <dt>Registered model</dt><dd>A named model with numbered versions, so others can find the one to use.</dd>
+    <dt>Alias</dt><dd>A movable label such as <code>production</code> that points at one version.</dd>
+  </dl>
+</section>
+
+<ol class="steps">
+  <li>
+    <h3>Create sample runs</h3>
+    <p>In a terminal, train a small model with four different learning rates:</p>
+    <pre class="code">mlops-lab demo</pre>
+    <p>Refresh this page. The <a href="/experiments">Experiments</a> list now shows <code>demo-linear-regression</code>.</p>
+  </li>
+  <li>
+    <h3>Compare the runs</h3>
+    <p>Open the experiment, tick all four runs and press <em>Compare selected</em>. Look at the
+    <code>train_loss</code> chart: which learning rate converges fastest? Which one is too slow?
+    Rows in the parameter table that differ are highlighted.</p>
+  </li>
+  <li>
+    <h3>Pick the best run</h3>
+    <p>The best run has the lowest <code>test_mse</code>, the error on data the model never trained on.
+    Open it and look at its parameters, charts and artifacts (the loss history CSV).</p>
+  </li>
+  <li>
+    <h3>Register the model</h3>
+    <p>On the run page, under <em>Model registry</em>, register the model as <code>house-price</code>.
+    This creates <strong>version 1</strong>.</p>
+  </li>
+  <li>
+    <h3>Promote it with an alias</h3>
+    <p>On the model page, set the alias <code>staging</code> on version 1, test it, then add <code>production</code>.
+    Aliases are how downstream code asks for "the production model" without knowing a version number.</p>
+  </li>
+  <li>
+    <h3>Use it from Python</h3>
+    <pre class="code">import mlops_lab as lab
+
+model = lab.load_model("models:/house-price@production")
+print(model.predict(0.5))   # about 3.5, because the data follows y = 3x + 2</pre>
+  </li>
+  <li>
+    <h3>Challenge: ship an improvement</h3>
+    <p>Train a new run yourself, for example with 200 epochs, and register it as version 2. Move the
+    <code>production</code> alias to it from the model page. The code above now loads the new model
+    without any change: that is a model rollout, and moving the alias back is a rollback.</p>
+    <pre class="code">import mlops_lab as lab
+from mlops_lab.demo import LinearModel, gradient_step, make_data
+
+train, _ = make_data()
+model = LinearModel()
+lab.set_experiment("demo-linear-regression")
+with lab.start_run(name="more-epochs"):
+    lab.log_params({"learning_rate": 0.5, "epochs": 200})
+    for epoch in range(200):
+        gradient_step(model, train, 0.5)
+    uri = lab.log_model(model)
+print(uri)</pre>
+  </li>
+</ol>
+{% endblock %}
