@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+import mlops_lab
 import mlops_lab.sdk as sdk
 from mlops_lab.workspace import Workspace
 
@@ -19,7 +20,7 @@ def workspace(tmp_path: Path) -> Iterator[Workspace]:
 
 @pytest.fixture
 def lab(workspace: Workspace) -> Iterator[Any]:
-    """The SDK module, pointed at a throw-away workspace."""
+    """The public API (the mlops_lab package), pointed at a throw-away workspace."""
     sdk.set_workspace(workspace.home)
-    yield sdk
-    sdk.close()
+    yield mlops_lab
+    mlops_lab.close()

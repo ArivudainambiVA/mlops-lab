@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Prompts{% endblock %}
+{% block content %}
+<div class="grid-2">
+  <section class="card">
+    <h2>Prompt versions</h2>
+    {% if prompts %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Prompt</th><th>Latest</th><th>Versions</th><th>Template</th></tr></thead>
+      <tbody>
+      {% for p in prompts %}
+        <tr>
+          <td><strong>{{ p.name }}</strong></td>
+          <td>v{{ p.latest }}</td>
+          <td class="num">{{ p.versions }}</td>
+          <td class="wrap"><code>{{ p.template }}</code></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+      {{ empty("No prompts yet. Register one with a {placeholder} in it.") }}
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Register a prompt</h2>
+    <form class="stack" method="post" action="/llm/prompts">
+      <label>Name <input type="text" name="name" placeholder="qa" required></label>
+      <label>Template <textarea name="template" placeholder="Answer briefly: {question}" required></textarea></label>
+      <div><button class="btn btn-small" type="submit">Save new version</button></div>
+    </form>
+    <p class="hint">Each save creates a new version, so you can see which wording produced which answers.</p>
+  </section>
+</div>
+
+<section class="card flush">
+  <h2>Recent traces</h2>
+  {% if traces %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>When</th><th>Name</th><th>Prompt</th><th>Response</th><th>Latency</th></tr></thead>
+    <tbody>
+    {% for t in traces %}
+      <tr>
+        <td>{{ t.created_at|when }}</td>
+        <td>{{ t.name }}</td>
+        <td class="wrap">{{ t.prompt[:120] }}</td>
+        <td class="wrap">{{ t.response[:120] }}</td>
+        <td class="num">{{ t.latency_ms|number }} ms</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+    <p class="muted" style="padding: 0 1.25rem 1rem">No traces yet. Call <code>lab.trace(...)</code> from your code to record model calls.</p>
+  {% endif %}
+</section>
+{% endblock %}

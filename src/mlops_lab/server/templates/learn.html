@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Learn{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h2>What maps to what</h2>
+    <a class="btn btn-small" href="/lab">Open the guided lab</a>
+  </div>
+  <p class="muted">mlops-lab uses the same ideas as MLflow and Weights &amp; Biases, with fewer moving parts. The other columns show the closest equivalent in those tools, which differ in detail.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>mlops-lab</th><th>MLflow</th><th>Weights &amp; Biases</th><th>Concept</th></tr></thead>
+    <tbody>
+    {% for row in rosetta %}
+      <tr>
+        <td><code>{{ row.lab }}</code></td>
+        <td><code>{{ row.mlflow }}</code></td>
+        <td><code>{{ row.wandb }}</code></td>
+        <td>{{ row.concept }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<h2>Lessons</h2>
+<div class="grid-3">
+  {% for lesson in lessons %}
+  <section class="card">
+    <div class="lesson-title">{{ loop.index }}. {{ lesson.title }}</div>
+    <p class="muted">{{ lesson.goal }}</p>
+    <pre class="code">{{ lesson.code }}</pre>
+    <a href="{{ lesson.page }}">Open the page &rarr;</a>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

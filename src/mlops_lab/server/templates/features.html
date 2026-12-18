@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Features{% endblock %}
+{% block content %}
+<section class="card flush">
+  <h2>Feature groups</h2>
+  {% if groups %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Group</th><th>Values stored</th><th>Entities</th><th>Latest update</th></tr></thead>
+    <tbody>
+    {% for g in groups %}
+      <tr>
+        <td><a href="/features?group={{ g.feature_group }}">{{ g.feature_group }}</a></td>
+        <td class="num">{{ g.rows }}</td>
+        <td class="num">{{ g.entities }}</td>
+        <td>{{ g.latest|when }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+    {{ empty("No features yet. Write some below, or from Python with lab.write_features(...).") }}
+  {% endif %}
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Look up an entity</h2>
+    <form class="stack" method="get" action="/features">
+      <div class="form-row">
+        <label>Group <input type="text" name="group" value="{{ group }}" required></label>
+        <label>Entity <input type="text" name="entity" value="{{ entity }}" required></label>
+      </div>
+      <label>As of (ISO time, optional) <input type="text" name="as_of" value="{{ as_of }}" placeholder="2024-02-01T00:00:00"></label>
+      <div><button class="btn btn-small" type="submit">Look up</button></div>
+    </form>
+    {% if looked_up %}
+      {% if lookup is none %}
+        <p class="muted">No values were known for that entity at that time.</p>
+      {% else %}
+        <pre class="code">{{ json_pretty(lookup) }}</pre>
+      {% endif %}
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Write values</h2>
+    <form class="stack" method="post" action="/features">
+      <div class="form-row">
+        <label>Group <input type="text" name="group" required></label>
+        <label>Entity <input type="text" name="entity" required></label>
+      </div>
+      <label>Values (JSON object) <textarea name="values" placeholder='{"orders": 3}' required></textarea></label>
+      <label>Event time (optional) <input type="text" name="event_time" placeholder="2024-03-01T00:00:00"></label>
+      <div><button class="btn btn-small" type="submit">Save values</button></div>
+    </form>
+    <p class="hint">Without an event time the value is stamped with now. Training data should use <code>point_in_time_join</code>.</p>
+  </section>
+</div>
+{% endblock %}

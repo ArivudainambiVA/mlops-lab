@@ -185,3 +185,46 @@ def test_cross_origin_posts_are_rejected(
 def test_no_api_docs_are_exposed(client: TestClient) -> None:
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(path).status_code == 404
+
+
+def test_api_lists_experiments_and_runs(client: TestClient, runs: list[Run]) -> None:
+    experiments = client.get("/api/experiments").json()
+    assert [e["name"] for e in experiments] == ["churn"]
+
+    everything = client.get("/api/runs").json()
+    assert {r["name"] for r in everything} == {"lr-0.1", "lr-0.5"}
+    assert everything[0]["params"]["epochs"] == "3"
+
+
+def test_api_search_filters_sorts_and_limits(client: TestClient, runs: list[Run]) -> None:
+    by_param = client.get("/api/runs", params={"filter": "params.lr = 0.5"}).json()
+    assert [r["name"] for r in by_param] == ["lr-0.5"]
+
+    limited = client.get("/api/runs", params={"order_by": "metrics.loss", "limit": 1}).json()
+    assert len(limited) == 1
+
+
+def test_api_run_detail_includes_artifacts(client: TestClient, runs: list[Run]) -> None:
+    detail = client.get(f"/api/runs/{runs[0].id}").json()
+    assert detail["name"] == "lr-0.1"
+    assert "notes-0.1.txt" in detail["artifacts"]
+
+
+def test_api_models_list_registered_models(client: TestClient, runs: list[Run]) -> None:
+    assert client.get("/api/models").json() == []
+    client.post(f"/runs/{runs[0].id}/register", data={"name": "churn"})
+    models = client.get("/api/models").json()
+    assert [m["name"] for m in models] == ["churn"]
+    assert models[0]["versions"][0]["version"] == 1
+
+
+def test_api_errors_are_json(client: TestClient, runs: list[Run]) -> None:
+    missing = client.get("/api/runs/" + "0" * 32)
+    assert missing.status_code == 404
+    assert "does not exist" in missing.json()["detail"]
+
+    bad_filter = client.get("/api/runs", params={"filter": "loss ~ 1"})
+    assert bad_filter.status_code == 400
+    assert "Cannot read" in bad_filter.json()["detail"]
+
+    assert client.get("/api/runs", params={"limit": 0}).status_code == 422

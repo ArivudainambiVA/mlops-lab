@@ -17,7 +17,11 @@ def test_demo_logs_runs_with_metrics_params_and_artifacts(lab: Any, workspace: W
         assert run.status == "FINISHED"
         assert {"learning_rate", "epochs"} <= set(run.params)
         assert {"train_loss", "test_mse"} <= set(run.metrics)
-        assert workspace.tracking.list_artifacts(run.id) == ["loss_history.csv", "model/model.pkl"]
+        assert workspace.tracking.list_artifacts(run.id) == [
+            "loss_history.csv",
+            "model/MLmodel.json",
+            "model/model.pkl",
+        ]
         assert len(workspace.tracking.metric_history(run.id, "train_loss")) == demo.EPOCHS
 
 

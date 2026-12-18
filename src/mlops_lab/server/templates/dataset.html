@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pill %}
+{% block title %}{{ dataset.name }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/datasets">Datasets</a> / {{ dataset.name }}</div>
+<h1>{{ dataset.name }}</h1>
+<p class="muted">{{ dataset.row_count }} rows &middot; logged {{ dataset.created_at|when }} &middot; sha256 <code>{{ dataset.sha256 }}</code></p>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Columns</h2>
+    {% for c in dataset.columns %}<span class="tag">{{ c }}</span>{% endfor %}
+    <h2>Preview</h2>
+    {% if preview %}
+    <div class="table-wrap"><table>
+      <thead><tr>{% for c in dataset.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in preview %}<tr>{% for c in dataset.columns %}<td>{{ row.get(c, "") }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Validate</h2>
+    <form class="stack" method="post" action="/datasets/{{ dataset.name }}/validate">
+      <label>Rules, one per line: <code>column type [min] [max]</code>
+        <textarea name="rules" placeholder="age number 0 120&#10;plan text">{{ rules_text }}</textarea>
+      </label>
+      <div><button class="btn btn-small" type="submit">Check rows</button></div>
+    </form>
+    <p class="hint">Types: <code>number</code>, <code>int</code> or <code>text</code>. Empty cells fail unless you leave a column out.</p>
+    {% if report %}
+      {% if report.ok %}
+        <div class="notice">All {{ report.rows }} rows pass the rules.</div>
+      {% else %}
+        <div class="alert">{{ report.issues|length }} problem(s) in {{ report.rows }} rows</div>
+        <ul class="files">{% for issue in report.issues[:50] %}<li>{{ issue }}</li>{% endfor %}</ul>
+        {% if report.issues|length > 50 %}<p class="muted">Showing the first 50.</p>{% endif %}
+      {% endif %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

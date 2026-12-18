@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Datasets{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Add a dataset</h2>
+  <form class="form-row" method="post" action="/datasets" enctype="multipart/form-data">
+    <label>CSV file <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <label>Name (optional) <input type="text" name="name" placeholder="churn"></label>
+    <button class="btn" type="submit">Upload</button>
+  </form>
+  <p class="hint">The file is copied into the workspace and fingerprinted with SHA-256, so you can prove which data a run used.</p>
+</section>
+
+{% if datasets %}
+<section class="card flush">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Dataset</th><th>Rows</th><th>Columns</th><th>SHA-256</th><th>Logged</th></tr></thead>
+    <tbody>
+    {% for d in datasets %}
+      <tr>
+        <td><a href="/datasets/{{ d.name }}">{{ d.name }}</a></td>
+        <td class="num">{{ d.row_count }}</td>
+        <td>{% for c in d.columns %}<span class="tag">{{ c }}</span>{% endfor %}</td>
+        <td><code>{{ d.sha256[:12] }}</code></td>
+        <td>{{ d.created_at|when }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% else %}
+  {{ empty("No datasets yet. Upload a CSV above, or log one from Python with lab.log_dataset('file.csv').") }}
+{% endif %}
+{% endblock %}

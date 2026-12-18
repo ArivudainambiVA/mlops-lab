@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty, pill %}
+{% block title %}Monitoring{% endblock %}
+{% block content %}
+<section class="card flush">
+  <h2>Served models</h2>
+  {% if served %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Model</th><th>Version</th><th>Predictions</th><th>Avg latency</th><th>Last call</th></tr></thead>
+    <tbody>
+    {% for s in served %}
+      <tr>
+        <td>{% if s.version %}<a href="/models/{{ s.model_name }}">{{ s.model_name }}</a>{% else %}{{ s.model_name }}{% endif %}</td>
+        <td>{% if s.version %}v{{ s.version }}{% else %}run{% endif %}</td>
+        <td class="num">{{ s.count }}</td>
+        <td class="num">{{ s.avg_latency }} ms</td>
+        <td>{{ s.last_call|when }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+    {{ empty("No predictions yet. Serve a registered model, then send it requests.", "mlops-lab serve models:/churn@production") }}
+  {% endif %}
+</section>
+
+{% for name, summary in summaries.items() %}
+<section class="card">
+  <div class="card-head"><h2>{{ name }}</h2>{{ pill(summary.count ~ " calls", "accent") }}</div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Version</th><th>Inputs</th><th>Outputs</th><th>Latency</th><th>When</th></tr></thead>
+    <tbody>
+    {% for r in summary.recent %}
+      <tr>
+        <td>v{{ r.version }}</td>
+        <td><code>{{ r.inputs }}</code></td>
+        <td><code>{{ r.outputs }}</code></td>
+        <td class="num">{{ r.latency_ms|number }} ms</td>
+        <td>{{ r.created_at|when }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endfor %}
+
+<section class="card">
+  <h2>Data drift</h2>
+  {% if datasets|length >= 2 %}
+  <form class="form-row" method="get" action="/monitoring">
+    <label>Reference (training data)
+      <select name="reference">{% for d in datasets %}<option value="{{ d.name }}"{% if d.name == reference %} selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
+    </label>
+    <label>Current (new data)
+      <select name="current">{% for d in datasets %}<option value="{{ d.name }}"{% if d.name == current %} selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
+    </label>
+    <label>Alert above (PSI)
+      <input type="number" name="threshold" step="0.05" min="0.01" value="{{ threshold }}">
+    </label>
+    <button class="btn" type="submit">Check drift</button>
+  </form>
+  <p class="hint">PSI below 0.1 is stable, 0.1 to 0.2 is a small shift, above 0.2 deserves a look.</p>
+
+  {% if drift is not none %}
+    {% if drifted %}
+      <div class="alert">Drift detected: at least one feature moved past the threshold.</div>
+    {% else %}
+      <div class="notice">No feature moved past the threshold.</div>
+    {% endif %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Feature</th><th>PSI</th><th>KS</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for item in drift %}
+        <tr>
+          <td>{{ item.column }}</td>
+          <td><div class="bar"><span class="{{ 'hot' if item.drifted }}" style="width: {{ [item.psi / 0.5 * 100, 100]|min|round(1) }}%"></span></div> <span class="num">{{ item.psi }}</span></td>
+          <td class="num">{{ item.ks }}</td>
+          <td>{% if item.drifted %}{{ pill("Drifted", "bad") }}{% else %}{{ pill("Stable", "ok") }}{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="muted">The two datasets have no numeric columns in common.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  {% endif %}
+  {% else %}
+    {{ empty("Log at least two datasets on the Datasets page to compare them.") }}
+  {% endif %}
+</section>
+{% endblock %}

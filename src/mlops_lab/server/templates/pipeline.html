@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, pill, progress %}
+{% block title %}{{ run.name }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/pipelines">Pipelines</a> / {{ run.name }}</div>
+<h1>{{ run.name }} {{ status(run.status) }}</h1>
+<p class="muted">Started {{ run.start_time|when }} &middot; <a href="/runs/{{ run.id }}">open as a run</a></p>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Progress</h2>
+    <span class="muted">{{ summary.done }} of {{ summary.total }} steps finished &middot; {{ summary.cached }} from cache &middot; {{ summary.failed }} failed</span>
+  </div>
+  {{ progress(summary.done, summary.total, "bad" if summary.failed else ("run" if run.status == "RUNNING" else "ok")) }}
+</section>
+
+<section class="card">
+  <h2>Steps</h2>
+  <div class="graph">
+  {% for s in summary.steps %}
+    <div class="graph-step">
+      <div>
+        <strong>{{ s.name }}</strong>
+        <div class="graph-deps">
+          {% set deps = graph.get(s.name, []) %}
+          {% if deps %}uses the output of {{ deps|join(", ") }}{% else %}starts from the pipeline arguments{% endif %}
+        </div>
+      </div>
+      <div>
+        {{ status(s.status) }}
+        {% if s.tags.get("step.cached") == "true" %}{{ pill("cached", "accent") }}{% endif %}
+        {% if s.tags.get("step.attempts") %}{{ pill("attempts " ~ s.tags.get("step.attempts"), "warn") }}{% endif %}
+        <a href="/runs/{{ s.id }}">open</a>
+      </div>
+    </div>
+    {% if not loop.last %}<div class="graph-arrow">&darr;</div>{% endif %}
+  {% else %}
+    <p class="muted">This pipeline has no steps.</p>
+  {% endfor %}
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Arguments</h2>
+    {% if run.params %}
+    <table class="kv"><tbody>{% for k, v in run.params.items() %}<tr><th>{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="muted">No arguments.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Graph (JSON)</h2>
+    <pre class="code">{{ json_pretty(graph) }}</pre>
+  </section>
+</div>
+{% endblock %}

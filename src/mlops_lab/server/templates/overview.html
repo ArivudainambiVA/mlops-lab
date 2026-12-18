@@ -1,57 +1,109 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, alias, empty %}
+{% from "_macros.html" import status, alias, empty, pill, progress %}
 {% block title %}Overview{% endblock %}
 {% block content %}
-<h1>Overview</h1>
-
-<div class="stats">
-  <a class="stat" href="/experiments"><span class="stat-value">{{ experiments|length }}</span><span class="stat-label">Experiments</span></a>
-  <a class="stat" href="/experiments"><span class="stat-value">{{ run_count }}</span><span class="stat-label">Runs</span></a>
-  <a class="stat" href="/models"><span class="stat-value">{{ models|length }}</span><span class="stat-label">Registered models</span></a>
+{% set versions = models|map(attribute="versions")|map("length")|sum %}
+<div class="toolbar">
+  <span class="muted">{{ experiments|length }} experiment(s) &middot; {{ run_count }} run(s)</span>
+  <a class="btn" href="/experiments">+ Create new experiment</a>
 </div>
 
-{% if not recent_runs and not models %}
+<section class="stats">
+  <a class="stat" href="/experiments">
+    <span class="stat-label">Experiments</span>
+    <span class="stat-value">{{ experiments|length }}</span>
+    {{ pill(run_count ~ " runs", "accent") }}
+  </a>
+  <a class="stat" href="/pipelines">
+    <span class="stat-label">Recent pipelines</span>
+    <span class="stat-value">{{ pipeline_summaries|length }}</span>
+    {{ pill("cache on re-run", "info") }}
+  </a>
+  <a class="stat" href="/models">
+    <span class="stat-label">Registered models</span>
+    <span class="stat-value">{{ models|length }}</span>
+    {{ pill(versions ~ " versions", "muted") }}
+  </a>
+  <a class="stat" href="/monitoring">
+    <span class="stat-label">Predictions served</span>
+    <span class="stat-value">{{ prediction_count }}</span>
+    {{ pill("live from /invocations", "ok") }}
+  </a>
+  <a class="stat" href="/datasets">
+    <span class="stat-label">Datasets</span>
+    <span class="stat-value">{{ dataset_count }}</span>
+    {{ pill("fingerprinted", "muted") }}
+  </a>
+</section>
+
+{% if not run_count %}
   {{ empty("Nothing here yet. Load some sample runs to explore the UI, then follow the guided lab.", "mlops-lab demo") }}
 {% endif %}
 
-{% if recent_runs %}
-<section>
-  <h2>Recent runs</h2>
-  <div class="card flush table-wrap">
-    <table>
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Pipeline execution</h2><a href="/pipelines">All pipelines</a></div>
+    {% for s in pipeline_summaries %}
+      <div class="step-row">
+        <div><a href="/pipelines/{{ s.run.id }}">{{ s.run.name }}</a> <span class="muted">{{ s.run.start_time|when }}</span></div>
+        {% if s.failed %}{{ pill("Failed", "bad") }}{% elif s.state == "RUNNING" %}{{ pill("Running", "info") }}{% else %}{{ pill("Completed", "ok") }}{% endif %}
+      </div>
+      {{ progress(s.done, s.total, "bad" if s.failed else ("run" if s.state == "RUNNING" else "ok")) }}
+    {% else %}
+      <p class="muted">No pipeline has run yet. The Learn page shows how to write one.</p>
+    {% endfor %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Models</h2><a href="/models">All models</a></div>
+    {% if models %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Model</th><th>Latest</th><th>Aliases</th></tr></thead>
+      <tbody>
+      {% for model in models %}
+        <tr>
+          <td><a href="/models/{{ model.name }}">{{ model.name }}</a></td>
+          <td>{% if model.latest %}v{{ model.latest.version }}{% else %}-{% endif %}</td>
+          <td>{% for v in model.versions %}{% for a in v.aliases %}{{ alias(a) }} {% endfor %}{% endfor %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+      <p class="muted">No registered models yet.</p>
+    {% endif %}
+  </section>
+</div>
+
+<div class="grid-2">
+  <section class="card flush">
+    <h2>Recent runs</h2>
+    {% if recent_runs %}
+    <div class="table-wrap"><table>
       <thead><tr><th>Run</th><th>Experiment</th><th>Status</th><th>Started</th></tr></thead>
       <tbody>
       {% for run in recent_runs %}
         <tr>
           <td><a href="/runs/{{ run.id }}">{{ run.name }}</a></td>
-          <td><a href="/experiments/{{ run.experiment_id }}">{{ experiment_names[run.experiment_id] }}</a></td>
+          <td><a href="/experiments/{{ run.experiment_id }}">{{ experiment_names.get(run.experiment_id, "-") }}</a></td>
           <td>{{ status(run.status) }}</td>
-          <td class="muted">{{ run.start_time|when }}</td>
+          <td>{{ run.start_time|when }}</td>
         </tr>
       {% endfor %}
       </tbody>
-    </table>
-  </div>
-</section>
-{% endif %}
+    </table></div>
+    {% endif %}
+  </section>
 
-{% if models %}
-<section>
-  <h2>Models</h2>
-  <div class="card flush table-wrap">
-    <table>
-      <thead><tr><th>Name</th><th>Latest</th><th>Aliases</th></tr></thead>
-      <tbody>
-      {% for model in models %}
-        <tr>
-          <td><a href="/models/{{ model.name }}">{{ model.name }}</a></td>
-          <td>v{{ model.latest.version }}</td>
-          <td>{% for v in model.versions %}{% for a in v.aliases %}{{ alias(a) }} <span class="muted">v{{ v.version }}</span> {% endfor %}{% endfor %}</td>
-        </tr>
+  <section class="card">
+    <h2>Activity</h2>
+    <ul class="files">
+      {% for e in activity %}
+        <li><span class="muted">{{ e.created_at|when }}</span> &middot; {{ e.action|replace("_", " ") }} <code>{{ e.target }}</code></li>
+      {% else %}
+        <li class="muted">No changes yet.</li>
       {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-{% endif %}
+    </ul>
+  </section>
+</div>
 {% endblock %}
