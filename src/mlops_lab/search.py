@@ -6,7 +6,8 @@ A filter is one or more clauses joined by ``and``. A clause names a field and co
 - ``attributes.name``, ``attributes.status``, ``attributes.start_time`` and ``attributes.end_time``
   are the run's own fields.
 
-A value written without quotes is compared as a number when it looks like one.
+A value written without quotes is compared as a number when it looks like one. Quote a value that
+contains spaces or the word ``and``.
 """
 
 from __future__ import annotations
@@ -22,9 +23,13 @@ from mlops_lab.models import Run
 
 ATTRIBUTES = ("name", "status", "start_time", "end_time")
 _FIELD = r"(?P<scope>metrics|params|tags|attributes)\.(?P<key>[\w.\-]+)"
-_CLAUSE = re.compile(rf"^\s*{_FIELD}\s*(?P<op>!=|<=|>=|=|<|>)\s*(?P<value>.+?)\s*$")
+_CLAUSE = re.compile(
+    rf"\s*{_FIELD}\s*(?P<op>!=|<=|>=|=|<|>)\s*"
+    r"""(?P<value>'[^']*'|"[^"]*"|.+?)(?P<next>\s+(?i:and)\s+|\s*$)"""
+)
 _ORDER = re.compile(rf"^\s*{_FIELD}\s*$")
 _AND = re.compile(r"\s+and\s+", re.IGNORECASE)
+_INNER_QUOTE = re.compile(r"""^(['"]).*\1\s.*\1$""")  # 'a' or tags.x = 'b'
 _OPERATORS: dict[str, Callable[[Any, Any], bool]] = {
     "=": operator.eq,
     "!=": operator.ne,
@@ -48,13 +53,17 @@ def parse_filter(filter_string: str) -> list[Clause]:
     if not filter_string.strip():
         return []
     clauses = []
-    for part in _AND.split(filter_string):
-        match = _CLAUSE.match(part)
+    position, more = 0, True
+    while more:
+        match = _CLAUSE.match(filter_string, position)
         if match is None:
-            raise InvalidInputError(f"Cannot read {part.strip()!r}. Example: metrics.loss < 0.5")
+            part = _AND.split(filter_string[position:])[0].strip()
+            raise InvalidInputError(f"Cannot read {part!r}. Example: metrics.loss < 0.5")
+        position, more = match.end(), bool(match["next"].strip())
         _check_field(match["scope"], match["key"])
         raw = match["value"]
-        if " " in raw and raw[0] not in "'\"":
+        quoted = raw[0] in "'\"" and raw[-1] == raw[0] and not _INNER_QUOTE.match(raw)
+        if " " in raw and not quoted:
             raise InvalidInputError(
                 f"Put {raw!r} in quotes, e.g. tags.team = 'data science'. "
                 "Clauses can only be joined with 'and'."

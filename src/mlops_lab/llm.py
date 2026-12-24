@@ -70,6 +70,10 @@ def render_prompt(template: str, **variables: object) -> str:
         return template.format(**variables)
     except KeyError as exc:
         raise InvalidInputError(f"The prompt needs a value for {exc.args[0]!r}.") from exc
+    except (IndexError, ValueError) as exc:
+        raise InvalidInputError(
+            "Placeholders need a name, like {question}. Write {{ and }} for plain braces."
+        ) from exc
 
 
 def placeholders(template: str) -> list[str]:

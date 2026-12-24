@@ -15,13 +15,24 @@ from fastapi import FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.background import BackgroundTask
 
 import mlops_lab
-from mlops_lab import audit, datasets, features, llm, monitoring, pipelines, promotion
-from mlops_lab.errors import InvalidInputError, NotFoundError
+from mlops_lab import (
+    assistant,
+    audit,
+    datasets,
+    features,
+    llm,
+    monitoring,
+    ollama,
+    pipelines,
+    promotion,
+)
+from mlops_lab.errors import AIError, InvalidInputError, NotFoundError
 from mlops_lab.export import export_workspace
 from mlops_lab.learn import LESSONS, ROSETTA
-from mlops_lab.models import Run
+from mlops_lab.models import FAILED, Run
 from mlops_lab.server import LOOPBACK_HOSTS
 from mlops_lab.server import format as fmt
 from mlops_lab.server.charts import line_chart
@@ -68,6 +79,7 @@ def create_app(
         version=mlops_lab.__version__,
         workspace_path=str(ws.home),
         line_chart=line_chart,
+        ai_status=ollama.status,
         json_pretty=lambda v: json.dumps(v, indent=2, default=str),
     )
 
@@ -105,6 +117,10 @@ def create_app(
     @app.exception_handler(InvalidInputError)
     async def bad_request(request: Request, exc: InvalidInputError) -> Response:
         return error_response(request, 400, "Invalid request", exc)
+
+    @app.exception_handler(AIError)
+    async def no_ai(request: Request, exc: AIError) -> Response:
+        return error_response(request, 503, "AI help could not answer", exc)
 
     def get_run(run_id: str) -> Run:
         run = tracking.get_run(run_id)
@@ -160,7 +176,10 @@ def create_app(
 
     @app.get("/experiments/{experiment_id}")
     def experiment_page(
-        request: Request, experiment_id: int, q: Annotated[str, Query()] = ""
+        request: Request,
+        experiment_id: int,
+        q: Annotated[str, Query()] = "",
+        asked: Annotated[str, Query()] = "",
     ) -> Response:
         experiment = tracking.get_experiment(experiment_id)
         if experiment is None:
@@ -176,9 +195,19 @@ def create_app(
             experiment=experiment,
             runs=runs,
             q=q,
+            asked=asked,
             param_keys=sorted({k for r in runs for k in r.params}),
             metric_keys=sorted({k for r in runs for k in r.metrics}),
         )
+
+    @app.post("/experiments/{experiment_id}/ask")
+    def ask_experiment(experiment_id: int, question: Annotated[str, Form()]) -> RedirectResponse:
+        experiment = tracking.get_experiment(experiment_id)
+        if experiment is None:
+            raise NotFoundError(f"Experiment {experiment_id} does not exist.")
+        filter_string, _ = assistant.to_filter(ws, question, experiment.name)
+        query = urlencode({"q": filter_string, "asked": question.strip()})
+        return RedirectResponse(f"/experiments/{experiment_id}?{query}", status_code=303)
 
     @app.post("/experiments/{experiment_id}/rename")
     def rename_experiment(experiment_id: int, name: Annotated[str, Form()]) -> RedirectResponse:
@@ -192,9 +221,12 @@ def create_app(
         tracking.set_experiment_tags(experiment_id, {key: value})
         return RedirectResponse(f"/experiments/{experiment_id}", status_code=303)
 
-    @app.get("/runs/{run_id}")
-    def run_page(request: Request, run_id: str) -> Response:
-        run = get_run(run_id)
+    def show_run(
+        request: Request,
+        run: Run,
+        explanation: assistant.Explanation | None = None,
+        draft: assistant.Explanation | None = None,
+    ) -> Response:
         artifacts = tracking.list_artifacts(run.id)
         histories = {key: tracking.metric_history(run.id, key) for key in sorted(run.metrics)}
         charts = {
@@ -203,6 +235,7 @@ def create_app(
             if len(points) > 1  # a metric logged once is just a number
         }
         children = tracking.list_child_runs(run.id)
+        error = assistant.find_error(ws, run) if run.status == FAILED else None
         return render(
             request,
             "run.html",
@@ -218,7 +251,22 @@ def create_app(
             registered=[
                 v for m in registry.list_models() for v in m.versions if v.run_id == run.id
             ],
+            error=error,
+            explanation=explanation,
+            draft=draft,
         )
+
+    @app.get("/runs/{run_id}")
+    def run_page(request: Request, run_id: str) -> Response:
+        return show_run(request, get_run(run_id))
+
+    @app.post("/runs/{run_id}/explain")
+    def explain_run(request: Request, run_id: str) -> Response:
+        return show_run(request, get_run(run_id), explanation=assistant.explain(ws, run_id))
+
+    @app.post("/runs/{run_id}/draft-notes")
+    def draft_run_notes(request: Request, run_id: str) -> Response:
+        return show_run(request, get_run(run_id), draft=assistant.draft_notes(ws, run_id))
 
     @app.post("/runs/{run_id}/notes")
     def run_notes(run_id: str, notes: Annotated[str, Form()]) -> RedirectResponse:
@@ -253,12 +301,32 @@ def create_app(
         registry.register(name.strip(), f"runs:/{get_run(run_id).id}/{model}")
         return RedirectResponse(f"/models/{name.strip()}", status_code=303)
 
-    @app.get("/compare")
-    def compare(request: Request, run: Annotated[list[str] | None, Query()] = None) -> Response:
-        ids = list(dict.fromkeys(run or []))
+    def runs_to_compare(run_ids: list[str] | None) -> list[Run]:
+        ids = list(dict.fromkeys(run_ids or []))
         if not 1 <= len(ids) <= MAX_COMPARED_RUNS:
             raise InvalidInputError(f"Select between 1 and {MAX_COMPARED_RUNS} runs to compare.")
-        runs = [get_run(run_id) for run_id in ids]
+        return [get_run(run_id) for run_id in ids]
+
+    @app.get("/compare")
+    def compare(request: Request, run: Annotated[list[str] | None, Query()] = None) -> Response:
+        return show_comparison(request, runs_to_compare(run))
+
+    @app.post("/compare/explain")
+    def explain_comparison(
+        request: Request,
+        run: Annotated[list[str] | None, Form()] = None,
+        metric: Annotated[str, Form()] = "",
+    ) -> Response:
+        runs = runs_to_compare(run)
+        explanation = assistant.explain(ws, [r.id for r in runs], metric or None)
+        return show_comparison(request, runs, explanation, metric)
+
+    def show_comparison(
+        request: Request,
+        runs: list[Run],
+        explanation: assistant.Explanation | None = None,
+        metric: str = "",
+    ) -> Response:
         metric_keys = sorted({k for r in runs for k in r.metrics})
         charts = {}
         for key in metric_keys:
@@ -279,6 +347,8 @@ def create_app(
             ],
             metric_rows=[(key, [r.metrics.get(key) for r in runs]) for key in metric_keys],
             charts=charts,
+            explanation=explanation,
+            metric=metric,
         )
 
     # -- pipelines -----------------------------------------------------------
@@ -314,12 +384,35 @@ def create_app(
 
     @app.get("/models/{name}")
     def model_page(request: Request, name: str, result: Annotated[str, Query()] = "") -> Response:
+        return show_model(request, name, result)
+
+    @app.post("/models/{name}/description")
+    def describe_model(name: str, description: Annotated[str, Form()] = "") -> RedirectResponse:
+        registry.set_description(name, description)
+        return RedirectResponse(f"/models/{name}", status_code=303)
+
+    @app.post("/models/{name}/draft-description")
+    def draft_model_description(request: Request, name: str) -> Response:
+        return show_model(request, name, draft=assistant.draft_description(ws, name))
+
+    def show_model(
+        request: Request,
+        name: str,
+        result: str = "",
+        draft: assistant.Explanation | None = None,
+    ) -> Response:
         model = registry.get_model(name)
         if model is None:
             raise NotFoundError(f"No registered model named {name!r}.")
         lineages = {v.version: registry.lineage(name, v.version) for v in model.versions}
         return render(
-            request, "model.html", active="models", model=model, lineages=lineages, result=result
+            request,
+            "model.html",
+            active="models",
+            model=model,
+            lineages=lineages,
+            result=result,
+            draft=draft,
         )
 
     @app.post("/models/{name}/aliases")
@@ -358,6 +451,25 @@ def create_app(
         current: Annotated[str, Query()] = "",
         threshold: Annotated[float, Query(gt=0)] = monitoring.DEFAULT_THRESHOLD,
     ) -> Response:
+        return show_monitoring(request, reference, current, threshold)
+
+    @app.post("/monitoring/explain")
+    def explain_drift(
+        request: Request,
+        reference: Annotated[str, Form()],
+        current: Annotated[str, Form()],
+        threshold: Annotated[float, Form(gt=0)] = monitoring.DEFAULT_THRESHOLD,
+    ) -> Response:
+        explanation = assistant.explain_drift(ws, reference, current, threshold)
+        return show_monitoring(request, reference, current, threshold, explanation)
+
+    def show_monitoring(
+        request: Request,
+        reference: str,
+        current: str,
+        threshold: float,
+        explanation: assistant.Explanation | None = None,
+    ) -> Response:
         served = monitoring.served_models(ws)
         names = sorted({s["model_name"] for s in served})
         drift = None
@@ -375,6 +487,7 @@ def create_app(
             threshold=threshold,
             drift=drift,
             drifted=bool(drift and monitoring.has_drift(drift)),
+            explanation=explanation,
         )
 
     # -- datasets and features -----------------------------------------------
@@ -391,7 +504,9 @@ def create_app(
     ) -> RedirectResponse:
         folder = Path(tempfile.mkdtemp(prefix="mlops-lab-upload-"))
         try:
-            source = folder / (file.filename or "upload.csv")
+            # The browser chooses the file name: keep only its last part, never a path.
+            filename = Path((file.filename or "").replace("\\", "/")).name
+            source = folder / (filename if filename.strip(". ") else "upload.csv")
             source.write_bytes(await file.read())
             dataset = datasets.log_dataset(ws, source, name.strip() or None)
         finally:
@@ -461,8 +576,11 @@ def create_app(
             raise InvalidInputError(f'Values must be JSON, e.g. {{"orders": 3}}: {exc}') from exc
         if not isinstance(parsed, dict):
             raise InvalidInputError('Values must be a JSON object, e.g. {"orders": 3}.')
-        features.write_features(ws, group.strip(), entity.strip(), parsed, event_time or None)
-        return RedirectResponse(f"/features?group={group}&entity={entity}", status_code=303)
+        group, entity = group.strip(), entity.strip()
+        features.write_features(ws, group, entity, parsed, event_time or None)
+        return RedirectResponse(
+            f"/features?{urlencode({'group': group, 'entity': entity})}", status_code=303
+        )
 
     # -- prompts and traces --------------------------------------------------
 
@@ -506,7 +624,12 @@ def create_app(
         folder = Path(tempfile.mkdtemp(prefix="mlops-lab-export-"))
         target = folder / "mlops-lab-workspace.zip"
         export_workspace(ws, target)
-        return FileResponse(target, filename=target.name, media_type="application/zip")
+        return FileResponse(
+            target,
+            filename=target.name,
+            media_type="application/zip",
+            background=BackgroundTask(shutil.rmtree, folder, ignore_errors=True),
+        )
 
     # -- JSON API for scripts and other tools --------------------------------
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, empty %}
+{% from "_macros.html" import status, empty, ai_button %}
 {% block title %}{{ experiment.name }}{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="/experiments">Experiments</a> / {{ experiment.name }}</div>
@@ -35,6 +35,12 @@
       <button class="btn btn-small" type="submit">Search</button>
       {% if q %}<a href="/experiments/{{ experiment.id }}">clear</a>{% endif %}
     </form>
+  </div>
+  <div style="padding: 0.6rem 1.25rem">
+    {% call ai_button("/experiments/" ~ experiment.id ~ "/ask", "Ask") %}
+      <input type="text" name="question" value="{{ asked }}" placeholder="Or ask in plain English: runs with loss below 0.5" size="52" maxlength="500" aria-label="Ask in plain English" required>
+    {% endcall %}
+    {% if asked and q %}<p class="hint">AI read "{{ asked }}" as <code>{{ q }}</code>. Check that this is what you meant.</p>{% endif %}
   </div>
   {% if runs %}
   <form method="get" action="/compare">

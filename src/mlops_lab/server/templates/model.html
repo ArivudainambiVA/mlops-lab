@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import alias, empty %}
+{% from "_macros.html" import alias, empty, ai_button %}
 {% block title %}{{ model.name }}{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="/models">Models</a> / {{ model.name }}</div>
@@ -60,6 +60,16 @@
     <p class="hint">The alias only moves if this version's run has a better value for the metric.</p>
   </section>
 </div>
+
+<section class="card">
+  <h2>Description</h2>
+  <form class="stack" method="post" action="/models/{{ model.name }}/description">
+    <textarea name="description" aria-label="Description">{{ draft.text if draft else model.description }}</textarea>
+    <div><button class="btn btn-small" type="submit">Save description</button></div>
+  </form>
+  {% if draft %}<p class="hint">Drafted by {{ draft.model }} and not saved yet. It may be wrong: check it, edit it, then save.</p>
+  {% else %}{{ ai_button("/models/" ~ model.name ~ "/draft-description", "Draft with AI") }}{% endif %}
+</section>
 
 <section class="card">
   <h2>Serve it on this machine</h2>

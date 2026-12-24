@@ -183,6 +183,12 @@ LESSONS: list[dict[str, str]] = [
         "code": "v = lab.register_prompt('qa', 'Answer: {question}')",
     },
     {
+        "title": "Ask AI about your runs",
+        "page": "/experiments",
+        "goal": "Search in plain English and get results explained. Needs Ollama (ollama.com).",
+        "code": ('mlops-lab ask "runs with loss below 0.5"\nprint(lab.ai.explain(run_id).text)'),
+    },
+    {
         "title": "Read the audit trail",
         "page": "/audit",
         "goal": "See who changed what, and when.",

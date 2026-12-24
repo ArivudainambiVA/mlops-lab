@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import empty, pill %}
+{% from "_macros.html" import empty, pill, ai_button, ai_answer %}
 {% block title %}Monitoring{% endblock %}
 {% block content %}
 <section class="card flush">
@@ -82,6 +82,8 @@
       {% endfor %}
       </tbody>
     </table></div>
+    {% if drift and not explanation %}{{ ai_button("/monitoring/explain", "Explain this drift", [("reference", reference), ("current", current), ("threshold", threshold)]) }}{% endif %}
+    {{ ai_answer(explanation) }}
   {% endif %}
   {% else %}
     {{ empty("Log at least two datasets on the Datasets page to compare them.") }}

@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import pickle
+import traceback
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import TracebackType
@@ -12,6 +14,7 @@ from typing import Any
 from mlops_lab import datasets, features, llm, promotion, signature
 from mlops_lab.environment import REQUIREMENTS_FILE, environment_tags, installed_packages
 from mlops_lab.models import ModelVersion, Run
+from mlops_lab.tracking import ERROR_FILE
 from mlops_lab.workspace import Workspace
 
 _workspace: Workspace | None = None
@@ -75,6 +78,8 @@ class ActiveRun:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
+        if exc is not None:
+            _save_error(self.id, exc)
         end_run(failed=exc_type is not None)
 
 
@@ -101,6 +106,13 @@ def start_run(
     active = ActiveRun(run.id, run.name)
     _runs.append(active)
     return active
+
+
+def _save_error(run_id: str, exc: BaseException) -> None:
+    """Keep the traceback with the failed run. Problems here must not hide the real error."""
+    with contextlib.suppress(Exception):
+        text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        get_workspace().tracking.log_text(run_id, text, ERROR_FILE)
 
 
 def end_run(failed: bool = False) -> None:

@@ -1,8 +1,21 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ai_button, ai_answer %}
 {% block title %}Compare runs{% endblock %}
 {% block content %}
 <p class="crumbs"><a href="/experiments">Experiments</a> / </p>
 <h1>Compare runs</h1>
+
+{% if runs|length > 1 %}
+{% set ids = namespace(fields=[]) %}
+{% for run in runs %}{% set ids.fields = ids.fields + [("run", run.id)] %}{% endfor %}
+{% call ai_button("/compare/explain", "Explain the differences", ids.fields) %}
+  <select name="metric" aria-label="Metric to rank by">
+    <option value="">Choose the metric for me</option>
+    {% for key, _ in metric_rows %}<option value="{{ key }}"{% if key == metric %} selected{% endif %}>{{ key }}</option>{% endfor %}
+  </select>
+{% endcall %}
+{% endif %}
+{{ ai_answer(explanation) }}
 
 <div class="card flush table-wrap">
   <table>

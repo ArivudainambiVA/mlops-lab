@@ -110,3 +110,14 @@ def test_error_messages_are_helpful() -> None:
         parse_filter("attributes.colour = 'red'")
     with pytest.raises(InvalidInputError, match="Cannot order by"):
         search_runs([], order_by="loss")
+
+
+def test_quoted_values_may_contain_and() -> None:
+    clauses = parse_filter("tags.team = 'research and dev' and metrics.loss < 1")
+    assert [clause.value for clause in clauses] == ["research and dev", 1.0]
+
+
+@pytest.mark.parametrize("bad", ["tags.a = 'x' or tags.b = 'y'", "tags.a = 'x' or tags.b = 5"])
+def test_or_between_quoted_values_is_refused(bad: str) -> None:
+    with pytest.raises(InvalidInputError, match="joined with 'and'"):
+        parse_filter(bad)

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, alias %}
+{% from "_macros.html" import status, alias, ai_button, ai_answer %}
 {% block title %}{{ run.name }}{% endblock %}
 {% block content %}
 <div class="crumbs">
@@ -9,6 +9,17 @@
 </div>
 <h1>{{ run.name }} {{ status(run.status) }}</h1>
 <p class="muted">Started {{ run.start_time|when }}{% if run.end_time %} &middot; finished {{ run.end_time|when }}{% endif %} &middot; <code>{{ run.id }}</code></p>
+
+{% if not explanation %}{{ ai_button("/runs/" ~ run.id ~ "/explain", "Why did this fail?" if run.status == "FAILED" else "Explain this run") if error or run.status != "FAILED" }}{% endif %}
+{{ ai_answer(explanation) }}
+
+{% if error %}
+<section class="card">
+  <h2>What went wrong</h2>
+  {% if error[0].id != run.id %}<p>It happened in <a href="/runs/{{ error[0].id }}">{{ error[0].name }}</a>.</p>{% endif %}
+  <pre class="code">{{ error[1][-3000:] }}</pre>
+</section>
+{% endif %}
 
 {% if pipeline %}
 <div class="notice">This is a pipeline run. <a href="/pipelines/{{ run.id }}">Open the step graph</a>.</div>
@@ -36,9 +47,11 @@
     </form>
     <h2>Notes</h2>
     <form class="stack" method="post" action="/runs/{{ run.id }}/notes">
-      <textarea name="notes" aria-label="Notes">{{ run.notes }}</textarea>
+      <textarea name="notes" aria-label="Notes">{{ run.notes }}{% if draft %}{{ "\n\n" if run.notes }}{{ draft.text }}{% endif %}</textarea>
       <div><button class="btn btn-small" type="submit">Save notes</button></div>
     </form>
+    {% if draft %}<p class="hint">Drafted by {{ draft.model }} and not saved yet. It may be wrong: check it, edit it, then save.</p>
+    {% else %}{{ ai_button("/runs/" ~ run.id ~ "/draft-notes", "Draft notes with AI") }}{% endif %}
   </section>
 </div>
 

@@ -2,7 +2,7 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-24
 
 ### Added
 - Tags and notes on runs; tags on experiments. Rename experiments; delete runs (refused when a run backs a registered model).
@@ -20,6 +20,9 @@ All notable changes are documented here. The project follows [Semantic Versionin
 - Prompt registry, traces and `lab.evaluate`.
 - Audit log of changes, shown on the Audit page.
 - Export and import of a whole workspace as a zip (`mlops-lab export` / `import`), with checks against unsafe paths.
+- AI help with a local model through Ollama (optional): `lab.ai`, `mlops-lab ask` and `mlops-lab explain`, and buttons in the UI. Search in plain English, explain runs, failures and drift, and draft notes and descriptions.
+- The traceback of a failed run is saved as `error/traceback.txt` and shown on its page.
+- Descriptions of registered models can be edited in the UI.
 - Learn page: a table mapping mlops-lab calls to MLflow and W&B, and guided lessons.
 - New web UI: dark top bar with section tabs, stat cards, pipeline progress, and forms for every feature.
 - JSON API for experiments, runs, models, datasets and the audit log.
@@ -28,3 +31,16 @@ All notable changes are documented here. The project follows [Semantic Versionin
 - The database schema is versioned with migrations. Existing workspaces are upgraded automatically the first time they are opened.
 - Models are saved with an `MLmodel.json` file next to the pickle.
 - `start_run()` still refuses a second run unless `nested=True` is passed.
+- `mlops-lab reset` also removes datasets and cached steps.
+- `mlops-lab demo` models accept a list of inputs as well as one number, so they can be served.
+
+### Fixed
+- Models logged under a name with a space can be registered and loaded.
+
+## [0.1.0] - 2026-12-15
+
+### Added
+- Experiment tracking: experiments, runs, params, metrics, artifacts.
+- Model registry: registered models, versions, aliases.
+- Web UI: overview, experiments, run detail with charts, run comparison, models, guided lab.
+- CLI: `up`, `demo`, `reset`.

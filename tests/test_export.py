@@ -60,3 +60,27 @@ def test_only_mlops_lab_exports_are_accepted(tmp_path: Path) -> None:
         zf.writestr("readme.txt", "hi")
     with pytest.raises(InvalidInputError, match="manifest"):
         import_workspace(archive, tmp_path / "home")
+
+
+def test_forced_import_replaces_old_files_but_only_for_a_sound_archive(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    archive = tmp_path / "workspace.zip"
+    export_workspace(workspace, archive)
+    home = tmp_path / "copy"
+    import_workspace(archive, home)
+    old = home / "datasets" / "old.csv"
+    old.parent.mkdir()
+    old.write_text("a")
+
+    damaged = tmp_path / "damaged.zip"
+    with zipfile.ZipFile(damaged, "w") as zf:
+        zf.writestr("manifest.json", "{}")
+        zf.writestr("mlops-lab.db", "ORIGINAL")
+    damaged.write_bytes(damaged.read_bytes().replace(b"ORIGINAL", b"FLIPPED!"))
+    with pytest.raises(InvalidInputError, match="damaged"):
+        import_workspace(damaged, home, force=True)
+    assert old.exists()
+
+    import_workspace(archive, home, force=True)
+    assert not old.exists()

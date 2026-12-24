@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -234,3 +235,51 @@ def test_learn_page_maps_the_concepts(client: TestClient) -> None:
     html = client.get("/learn").text
     assert "MLflow" in html
     assert "Track your first run" in html
+
+
+@pytest.mark.parametrize("filename", ["../escaped.csv", "..\\escaped.csv", ".."])
+def test_upload_file_names_cannot_leave_the_upload_folder(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, filename: str
+) -> None:
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(uploads))
+    response = client.post(
+        "/datasets",
+        data={"name": "safe"},
+        files={"file": (filename, b"a\n1\n", "text/csv")},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert list(uploads.iterdir()) == []
+
+
+def test_upload_that_is_not_utf8_is_a_bad_request(client: TestClient) -> None:
+    latin = "name\ncafé\n".encode("latin-1")
+    response = client.post("/datasets", files={"file": ("latin.csv", latin, "text/csv")})
+    assert response.status_code == 400
+    assert "UTF-8" in response.text
+
+
+def test_saving_features_returns_to_the_same_group(client: TestClient) -> None:
+    response = client.post(
+        "/features", data={"group": "a&b", "entity": " c 1 ", "values": '{"orders": 7}'}
+    )
+    assert response.url.params["group"] == "a&b"
+    assert "No values were known" not in response.text
+    assert "/features?group=a%26b" in response.text
+
+
+def test_tagging_a_missing_experiment_is_not_found(client: TestClient) -> None:
+    response = client.post("/experiments/999/tags", data={"key": "k", "value": "v"})
+    assert response.status_code == 404
+
+
+def test_export_cleans_up_its_temporary_copy(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "exports"
+    folder.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(folder))
+    assert client.get("/export").status_code == 200
+    assert list(folder.iterdir()) == []

@@ -133,3 +133,22 @@ def test_clear_cache_forces_recomputation(lab: Any) -> None:
 def test_run_pipeline_needs_a_pipeline() -> None:
     with pytest.raises(InvalidInputError, match="@pipeline"):
         pipelines.run_pipeline(lambda: 1)  # type: ignore[arg-type]
+
+
+def test_a_damaged_cache_file_runs_the_step_again(lab: Any, workspace: Workspace) -> None:
+    calls: list[int] = []
+
+    @lab.step
+    def load(x: int) -> list[int]:
+        calls.append(x)
+        return [x]
+
+    @lab.pipeline
+    def flow() -> list[int]:
+        return load(1)
+
+    flow.run()
+    for file in (workspace.home / "cache").glob("*.pkl"):
+        file.write_bytes(b"junk")
+    assert flow.run() == [1]
+    assert calls == [1, 1]

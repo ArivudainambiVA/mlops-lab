@@ -39,6 +39,16 @@ def test_demo_then_reset(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert not (home / "artifacts").exists()
 
 
+def test_reset_removes_datasets_and_cached_steps(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    for folder in ("datasets", "cache"):
+        (home / folder).mkdir(parents=True)
+        (home / folder / "old").write_text("private")
+    cli.main(["--home", str(home), "reset", "--yes"])
+    assert not (home / "datasets").exists()
+    assert not (home / "cache").exists()
+
+
 def test_reset_leaves_unrelated_files_alone(tmp_path: Path) -> None:
     home = tmp_path / "other"
     home.mkdir()
@@ -140,9 +150,36 @@ def test_serve_starts_uvicorn_and_reports_missing_models(
     assert calls == []
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["predict", "models:/m/1", "--input", "missing.csv"],
+        ["import", "missing.zip"],
+        ["import", __file__],
+        ["run-pipeline", "no_such_module:train"],
+        ["run-pipeline", "pipeline_example:demo_pipeline", "--dir", "no-such-folder"],
+    ],
+)
+def test_wrong_paths_are_explained_without_a_traceback(
+    command: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["--home", str(tmp_path / "home"), *command]) == 2
+    assert capsys.readouterr().err.startswith("Error: ")
+
+
 def test_schedule_prints_the_command(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["schedule", "pkg:train", "--at", "06:15"]) == 0
     assert "run-pipeline pkg:train" in capsys.readouterr().out
+
+
+def test_schedule_remembers_the_workspace_and_project_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["--home", "home", "schedule", "pkg:train"]) == 0
+    command = capsys.readouterr().out
+    assert str(tmp_path.resolve() / "home") in command
+    assert "--dir" in command and str(tmp_path.resolve()) in command.split("--dir")[1]
 
 
 def test_run_pipeline_runs_a_decorated_pipeline(tmp_path: Path) -> None:

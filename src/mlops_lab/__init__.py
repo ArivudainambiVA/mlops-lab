@@ -1,5 +1,6 @@
 """mlops-lab: a complete MLOps stack on your laptop, for learning."""
 
+from mlops_lab import ai
 from mlops_lab.pipelines import pipeline, run_pipeline, step
 from mlops_lab.sdk import (
     autolog,
@@ -39,10 +40,11 @@ from mlops_lab.sdk import (
 )
 from mlops_lab.sweep import sweep
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "__version__",
+    "ai",
     "autolog",
     "close",
     "delete_run",

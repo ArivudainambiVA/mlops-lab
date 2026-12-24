@@ -21,6 +21,7 @@ from mlops_lab.search import search_runs as filter_runs
 
 MODEL_FILE = "model.pkl"
 FLAVOR_FILE = "MLmodel.json"
+ERROR_FILE = "error/traceback.txt"
 
 
 class TrackingStore:
@@ -74,6 +75,8 @@ class TrackingStore:
 
     def set_experiment_tags(self, experiment_id: int, tags: Mapping[str, Any]) -> None:
         rows = [(experiment_id, _check_key(key), str(value)) for key, value in tags.items()]
+        if self.get_experiment(experiment_id) is None:
+            raise NotFoundError(f"Experiment {experiment_id} does not exist.")
         with self._db.connect() as conn:
             conn.executemany(
                 "INSERT OR REPLACE INTO experiment_tags (experiment_id, key, value)"

@@ -31,8 +31,8 @@ from typing import Any
 from mlops_lab import sdk
 from mlops_lab.db import utc_now
 from mlops_lab.errors import InvalidInputError
+from mlops_lab.workspace import CACHE_DIR
 
-CACHE_DIR = "cache"
 _MISSING = object()
 _recorders: list[_Recorder] = []
 
@@ -59,7 +59,7 @@ class Pipeline:
 
     def run(self, **params: Any) -> Any:
         """Run the pipeline with the given parameters. Returns what the function returns."""
-        sdk.start_run(name=self.name, tags={"pipeline": self.name}, nested=True)
+        run = sdk.start_run(name=self.name, tags={"pipeline": self.name}, nested=True)
         failed = True
         recorder = _Recorder()
         _recorders.append(recorder)
@@ -70,6 +70,9 @@ class Pipeline:
             result = self.func(**params)
             failed = False
             return result
+        except BaseException as exc:
+            sdk._save_error(run.id, exc)
+            raise
         finally:
             _recorders.pop()
             sdk.set_tags(
@@ -194,7 +197,10 @@ def _load_cached(key: str | None) -> Any:
         row = conn.execute("SELECT 1 FROM step_cache WHERE cache_key = ?", (key,)).fetchone()
     if row is None or not _cache_file(key).is_file():
         return _MISSING
-    return pickle.loads(_cache_file(key).read_bytes())
+    try:
+        return pickle.loads(_cache_file(key).read_bytes())
+    except Exception:  # damaged, or its class has moved: run the step again
+        return _MISSING
 
 
 def _save_cached(key: str, output: Any) -> None:

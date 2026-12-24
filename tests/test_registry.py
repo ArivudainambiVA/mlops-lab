@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from mlops_lab.workspace import Workspace
@@ -92,3 +94,10 @@ def test_unknown_model_uris_raise(workspace: Workspace, uri: str) -> None:
     workspace.registry.register("churn", f"runs:/{run_id}/model")
     with pytest.raises(LookupError):
         workspace.registry.resolve_model_file(uri)
+
+
+def test_a_model_name_with_a_space_can_be_registered(lab: Any) -> None:
+    with lab.start_run():
+        uri = lab.log_model({"w": 1}, "my model")
+    lab.register_model(uri, "spaced")
+    assert lab.load_model("models:/spaced/1") == {"w": 1}

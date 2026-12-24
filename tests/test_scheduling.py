@@ -25,3 +25,10 @@ def test_macos_and_linux_get_a_cron_line() -> None:
 def test_bad_input_is_refused(target: str, at: str, message: str) -> None:
     with pytest.raises(InvalidInputError, match=message):
         schedule_command(target, at)
+
+
+def test_paths_with_spaces_are_quoted() -> None:
+    linux = schedule_command("m:f", "06:05", platform="linux", home="/my lab", folder="/my code")
+    assert linux.endswith("--home '/my lab' run-pipeline m:f --dir '/my code'")
+    windows = schedule_command("m:f", "06:05", platform="win32", folder="C:\\my code")
+    assert windows.endswith('run-pipeline m:f --dir \\"C:\\my code\\""')

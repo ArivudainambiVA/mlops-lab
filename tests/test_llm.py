@@ -68,3 +68,9 @@ def test_sdk_traces_link_to_the_active_run(lab: Any, workspace: Workspace) -> No
         lab.trace("qa", "Answer: why?", "because", 12.0)
     (trace,) = llm.list_traces(workspace, "qa")
     assert trace["run_id"] == run.id
+
+
+@pytest.mark.parametrize("template", ["Answer: {}", 'Reply as {"a": {question}'])
+def test_malformed_templates_are_explained(template: str) -> None:
+    with pytest.raises(InvalidInputError):
+        llm.render_prompt(template, question="why")

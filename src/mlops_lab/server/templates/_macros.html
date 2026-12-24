@@ -35,3 +35,26 @@
   {% if command %}<pre class="code">{{ command }}</pre>{% endif %}
 </div>
 {% endmacro %}
+
+{# AI help. The button is only shown when a local model can answer. #}
+{% macro ai_button(action, label, fields=()) %}
+{% if ai_status().available %}
+<form class="inline" method="post" action="{{ action }}" onsubmit="this.querySelector('button').textContent = 'Thinking...'">
+  {% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  {{ caller() if caller }}
+  <button class="btn btn-small btn-ghost" type="submit" title="Uses {{ ai_status().model }} on this machine">{{ label }}</button>
+</form>
+{% endif %}
+{% endmacro %}
+
+{% macro ai_answer(explanation) %}
+{% if explanation %}
+<section class="card ai-answer" id="ai">
+  <div class="card-head"><h2>AI explanation</h2>{{ pill("AI-generated, may be wrong", "warn") }}</div>
+  <p class="notes">{{ explanation.text }}</p>
+  <h3>Facts it was given</h3>
+  <ul>{% for fact in explanation.facts %}<li>{{ fact }}</li>{% endfor %}</ul>
+  <p class="hint">mlops-lab calculated the facts. The text was written by {{ explanation.model }}.</p>
+</section>
+{% endif %}
+{% endmacro %}

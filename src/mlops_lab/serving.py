@@ -17,7 +17,14 @@ from mlops_lab.workspace import Workspace
 
 
 def load_model(workspace: Workspace, uri: str) -> Any:
-    model = pickle.loads(workspace.registry.resolve_model_file(uri).read_bytes())
+    data = workspace.registry.resolve_model_file(uri).read_bytes()
+    try:
+        model = pickle.loads(data)
+    except (ImportError, AttributeError) as exc:
+        raise InvalidInputError(
+            f"Cannot load the model at {uri!r}: {exc}. Define its class in a module (not in the"
+            " training script itself) and run this command from the folder that holds the module."
+        ) from exc
     if not callable(getattr(model, "predict", None)):
         raise InvalidInputError(f"The model at {uri!r} has no predict() method.")
     return model

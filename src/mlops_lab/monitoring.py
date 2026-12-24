@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from mlops_lab.datasets import dataset_rows
+from mlops_lab.datasets import dataset_rows, get_dataset
 from mlops_lab.errors import InvalidInputError
 from mlops_lab.workspace import Workspace
 
@@ -26,6 +26,8 @@ class FeatureDrift:
     psi: float
     ks: float
     drifted: bool
+    reference_mean: float
+    current_mean: float
 
 
 def psi(expected: Sequence[float], actual: Sequence[float], bins: int = 10) -> float:
@@ -62,25 +64,17 @@ def ks_statistic(a: Sequence[float], b: Sequence[float]) -> float:
 
 
 def _numbers(rows: Sequence[dict[str, str]], column: str) -> list[float]:
-    values = []
-    for row in rows:
-        text = (row.get(column) or "").strip()
-        if text:
-            values.append(float(text))
-    return values
+    """The column's values. Empty and ``nan`` cells are missing, so they are left out."""
+    cells = [(row.get(column) or "").strip() for row in rows]
+    values = [float(cell) for cell in cells if cell]
+    return [value for value in values if not math.isnan(value)]
 
 
 def _is_numeric(rows: Sequence[dict[str, str]], column: str) -> bool:
-    values = [(row.get(column) or "").strip() for row in rows]
-    values = [value for value in values if value]
-    if not values:
-        return False
     try:
-        for value in values:
-            float(value)
+        return bool(_numbers(rows, column))
     except ValueError:
         return False
-    return True
 
 
 def drift_report(
@@ -95,10 +89,19 @@ def drift_report(
     ref_rows = dataset_rows(workspace, reference)
     cur_rows = dataset_rows(workspace, current)
     if columns is None:
-        columns = [c for c in (ref_rows[0].keys() if ref_rows else []) if _is_numeric(ref_rows, c)]
-        columns = [c for c in columns if cur_rows and c in cur_rows[0]]
+        shared = set(get_dataset(workspace, current).columns)
+        columns = [
+            c
+            for c in get_dataset(workspace, reference).columns
+            if c in shared and _is_numeric(ref_rows, c)
+        ]
     report = []
     for column in columns:
+        for name, rows in ((reference, ref_rows), (current, cur_rows)):
+            if not _is_numeric(rows, column):  # skipping it would hide a real change
+                raise InvalidInputError(
+                    f"Column {column!r} of dataset {name!r} must hold numbers to check for drift."
+                )
         expected = _numbers(ref_rows, column)
         actual = _numbers(cur_rows, column)
         score = psi(expected, actual)
@@ -108,6 +111,8 @@ def drift_report(
                 round(score, 4),
                 round(ks_statistic(expected, actual), 4),
                 score >= threshold,
+                sum(expected) / len(expected),
+                sum(actual) / len(actual),
             )
         )
     return report

@@ -10,3 +10,7 @@ class NotFoundError(LookupError):
 
 class InvalidInputError(ValueError):
     """The caller supplied a value that is not acceptable."""
+
+
+class AIError(RuntimeError):
+    """AI help is not available, or the model gave an answer that cannot be used."""

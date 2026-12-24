@@ -72,3 +72,11 @@ def test_unknown_dataset_is_not_found(workspace: Workspace) -> None:
 
     with pytest.raises(NotFoundError):
         datasets.get_dataset(workspace, "nope")
+
+
+def test_excel_byte_order_mark_is_not_part_of_the_first_column(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    path = tmp_path / "excel.csv"
+    path.write_text("age\n1\n", encoding="utf-8-sig")
+    assert datasets.log_dataset(workspace, path).columns == ["age"]

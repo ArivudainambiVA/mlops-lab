@@ -10,7 +10,7 @@
     <tbody>
     {% for g in groups %}
       <tr>
-        <td><a href="/features?group={{ g.feature_group }}">{{ g.feature_group }}</a></td>
+        <td><a href="/features?group={{ g.feature_group|urlencode }}">{{ g.feature_group }}</a></td>
         <td class="num">{{ g.rows }}</td>
         <td class="num">{{ g.entities }}</td>
         <td>{{ g.latest|when }}</td>

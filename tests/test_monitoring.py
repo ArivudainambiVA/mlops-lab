@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from mlops_lab import datasets, monitoring, serving
+from mlops_lab.errors import InvalidInputError
 from mlops_lab.workspace import Workspace
 
 
@@ -51,3 +52,25 @@ def test_prediction_summary_counts_and_lists_recent_calls(workspace: Workspace) 
     assert summary["count"] == 2
     assert summary["avg_latency_ms"] == 2.0
     assert len(summary["recent"]) == 2
+
+
+def _log(workspace: Workspace, folder: Path, name: str, text: str) -> None:
+    path = folder / f"{name}.csv"
+    path.write_text(text, encoding="utf-8")
+    datasets.log_dataset(workspace, path)
+
+
+@pytest.mark.parametrize("cell", ["unknown", ""])
+def test_a_column_that_stopped_being_numeric_is_named(
+    workspace: Workspace, tmp_path: Path, cell: str
+) -> None:
+    _log(workspace, tmp_path, "train", "id,age\n1,30\n2,40\n")
+    _log(workspace, tmp_path, "march", f"id,age\n1,{cell}\n2,{cell}\n")
+    with pytest.raises(InvalidInputError, match="'age' of dataset 'march'"):
+        monitoring.drift_report(workspace, "train", "march")
+
+
+def test_drift_copes_with_extra_cells_and_nan(workspace: Workspace, tmp_path: Path) -> None:
+    _log(workspace, tmp_path, "messy", "age,plan\n30,a,extra\nnan,b\n40,c\n")
+    (item,) = monitoring.drift_report(workspace, "messy", "messy")
+    assert (item.column, item.psi, item.ks) == ("age", 0, 0)

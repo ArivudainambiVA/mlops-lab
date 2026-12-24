@@ -19,9 +19,8 @@ from typing import Any
 from mlops_lab import audit
 from mlops_lab.db import utc_now
 from mlops_lab.errors import InvalidInputError, NotFoundError
-from mlops_lab.workspace import Workspace
+from mlops_lab.workspace import DATASETS_DIR, Workspace
 
-DATASETS_DIR = "datasets"
 _NAME = re.compile(r"^[\w.-]{1,64}$")
 
 
@@ -55,11 +54,17 @@ def fingerprint(path: Path) -> str:
 
 
 def read_csv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
-    with path.open(newline="", encoding="utf-8") as fh:
+    # "utf-8-sig" also accepts the byte order mark that Excel puts at the start of a file.
+    with path.open(newline="", encoding="utf-8-sig") as fh:
         reader = csv.DictReader(fh)
-        if not reader.fieldnames:
-            raise InvalidInputError(f"{path.name} has no header row.")
-        return list(reader.fieldnames), list(reader)
+        try:
+            if not reader.fieldnames:
+                raise InvalidInputError(f"{path.name} has no header row.")
+            return list(reader.fieldnames), list(reader)
+        except UnicodeDecodeError as exc:
+            raise InvalidInputError(f"{path.name} is not UTF-8 text; save it as UTF-8.") from exc
+        except csv.Error as exc:
+            raise InvalidInputError(f"{path.name} is not a readable CSV file: {exc}") from exc
 
 
 def log_dataset(

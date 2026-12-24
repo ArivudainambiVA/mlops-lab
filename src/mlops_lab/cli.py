@@ -6,6 +6,7 @@ import argparse
 import csv
 import importlib
 import json
+import os
 import sys
 import threading
 import webbrowser
@@ -15,12 +16,14 @@ from pathlib import Path
 from typing import Any
 
 import mlops_lab
+from mlops_lab import assistant
 from mlops_lab import demo as demo_module
-from mlops_lab.errors import InvalidInputError, NotFoundError
+from mlops_lab.errors import AIError, InvalidInputError, NotFoundError
 from mlops_lab.export import export_workspace, import_workspace
+from mlops_lab.models import Run
 from mlops_lab.scheduling import schedule_command
 from mlops_lab.server import LOOPBACK_HOSTS
-from mlops_lab.workspace import Workspace, default_home
+from mlops_lab.workspace import HOME_ENV_VAR, Workspace, default_home
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -59,6 +62,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     search.add_argument("--json", action="store_true", help="print JSON instead of a table")
 
+    ask = commands.add_parser(
+        "ask", help="find runs with a question in plain English (needs Ollama)"
+    )
+    ask.add_argument("question", help='e.g. "failed runs with learning rate above 0.1"')
+    ask.add_argument("--experiment", help="only search this experiment")
+    ask.add_argument("--limit", type=int, default=20, help="most runs to show")
+
+    explain = commands.add_parser("explain", help="explain or compare runs with AI (needs Ollama)")
+    explain.add_argument("run", nargs="+", help="run id, or the start of one as shown by search")
+    explain.add_argument("--metric", help="compare runs by this metric")
+    direction = explain.add_mutually_exclusive_group()
+    direction.add_argument(
+        "--higher-is-better", dest="higher", action="store_true", default=None, help="for --metric"
+    )
+    direction.add_argument(
+        "--lower-is-better", dest="higher", action="store_false", default=None, help="for --metric"
+    )
+
     serve = commands.add_parser("serve", help="serve a model over HTTP on this machine")
     serve.add_argument("uri", help="e.g. models:/churn@production or runs:/<id>/model")
     serve.add_argument("--host", default="127.0.0.1", help="address (default: %(default)s)")
@@ -78,6 +99,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_pipeline.add_argument(
         "--param", action="append", default=[], metavar="KEY=VALUE", help="a pipeline argument"
     )
+    run_pipeline.add_argument("--dir", help="project folder to run in (default: the current one)")
 
     export = commands.add_parser("export", help="save the whole workspace to a zip file")
     export.add_argument("destination")
@@ -92,6 +114,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "demo": _demo,
         "reset": _reset,
         "search": _search,
+        "ask": _ask,
+        "explain": _explain,
         "serve": _serve,
         "predict": _predict,
         "schedule": _schedule,
@@ -101,7 +125,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
     try:
         return handlers[args.command](args)
-    except (InvalidInputError, NotFoundError) as exc:
+    except (InvalidInputError, NotFoundError, AIError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
@@ -161,18 +185,56 @@ def _search(args: argparse.Namespace) -> int:
         if args.json:
             print(json.dumps([asdict(run) for run in runs], indent=2))
             return 0
-        if not runs:
-            print("No runs match.")
-        for run in runs:
-            line = f"{run.id[:8]}  {run.status:<8}  {run.name}"
-            if run.metrics:
-                line += "  " + ", ".join(f"{k}={v:.4g}" for k, v in sorted(run.metrics.items()))
-            if run.tags:
-                line += "  [" + ", ".join(f"{k}={v}" for k, v in sorted(run.tags.items())) + "]"
-            print(line)
+        _print_runs(runs)
         return 0
     finally:
         workspace.close()
+
+
+def _print_runs(runs: Sequence[Run]) -> None:
+    if not runs:
+        print("No runs match.")
+    for run in runs:
+        line = f"{run.id[:8]}  {run.status:<8}  {run.name}"
+        if run.metrics:
+            line += "  " + ", ".join(f"{k}={v:.4g}" for k, v in sorted(run.metrics.items()))
+        if run.tags:
+            line += "  [" + ", ".join(f"{k}={v}" for k, v in sorted(run.tags.items())) + "]"
+        print(line)
+
+
+def _ask(args: argparse.Namespace) -> int:
+    workspace = Workspace(args.home)
+    try:
+        answer = assistant.search(workspace, args.question, args.experiment, args.limit)
+        print(f"Filter: {answer.filter}  (written by {answer.model}; check it)")
+        _print_runs(answer.runs)
+        return 0
+    finally:
+        workspace.close()
+
+
+def _explain(args: argparse.Namespace) -> int:
+    workspace = Workspace(args.home)
+    try:
+        ids = [_full_run_id(workspace, text) for text in args.run]
+        answer = assistant.explain(workspace, ids, args.metric, args.higher)
+    finally:
+        workspace.close()
+    print("Facts, calculated by mlops-lab:")
+    for fact in answer.facts:
+        print(f"  - {fact}")
+    print(f"\nExplanation by {answer.model} (AI-generated, may be wrong):\n{answer.text}")
+    return 0
+
+
+def _full_run_id(workspace: Workspace, start: str) -> str:
+    """``search`` prints the first characters of a run id, so accept those."""
+    found = [r.id for r in workspace.tracking.list_runs(limit=None) if r.id.startswith(start)]
+    if len(found) != 1:
+        problem = "No run has" if not found else f"{len(found)} runs have"
+        raise NotFoundError(f"{problem} an id starting with {start!r}.")
+    return found[0]
 
 
 def _serve(args: argparse.Namespace) -> int:
@@ -180,26 +242,33 @@ def _serve(args: argparse.Namespace) -> int:
 
     from mlops_lab.serving import create_serving_app
 
+    _import_from_current_folder()
     workspace = Workspace(args.home)
     try:
         app = create_serving_app(workspace, args.uri)  # loads the model; errors come first
+        print(f"Serving {args.uri} at http://{args.host}:{args.port}  (Ctrl+C to stop)")
+        print('  POST /invocations with {"inputs": [...]}   GET /health')
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     finally:
-        workspace.close()
-    print(f"Serving {args.uri} at http://{args.host}:{args.port}  (Ctrl+C to stop)")
-    print('  POST /invocations with {"inputs": [...]}   GET /health')
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+        workspace.close()  # only now: every request records its prediction
     return 0
 
 
 def _predict(args: argparse.Namespace) -> int:
     from mlops_lab.serving import batch_predict
 
-    with Path(args.input).open(newline="", encoding="utf-8") as fh:
-        reader = csv.reader(fh)
-        header = next(reader, None)
-        if not header:
-            raise InvalidInputError("The input CSV has no header row.")
-        rows = [[_number(cell) for cell in row] for row in reader if row]
+    if not Path(args.input).is_file():
+        raise NotFoundError(f"No such file: {args.input}")
+    try:
+        with Path(args.input).open(newline="", encoding="utf-8-sig") as fh:
+            reader = csv.reader(fh)
+            header = next(reader, None)
+            if not header:
+                raise InvalidInputError("The input CSV has no header row.")
+            rows = [[_number(cell) for cell in row] for row in reader if row]
+    except UnicodeDecodeError as exc:
+        raise InvalidInputError(f"{args.input} is not UTF-8 text; save it as UTF-8.") from exc
+    _import_from_current_folder()
     workspace = Workspace(args.home)
     try:
         predictions = batch_predict(workspace, args.uri, rows)
@@ -217,8 +286,14 @@ def _predict(args: argparse.Namespace) -> int:
 
 
 def _schedule(args: argparse.Namespace) -> int:
-    print(schedule_command(args.target, args.at))
-    print("Run the line above in a terminal to register the daily job.", file=sys.stderr)
+    home = args.home or os.environ.get(HOME_ENV_VAR)
+    home = str(Path(home).expanduser().resolve()) if home else None
+    print(schedule_command(args.target, args.at, home=home, folder=str(Path.cwd())))
+    if sys.platform.startswith("win"):
+        hint = "Run the line above in Command Prompt (not PowerShell) to register the daily job."
+    else:
+        hint = "Add the line above to your crontab (crontab -e) to register the daily job."
+    print(hint, file=sys.stderr)
     return 0
 
 
@@ -228,13 +303,23 @@ def _run_pipeline(args: argparse.Namespace) -> int:
     module_name, _, attribute = args.target.partition(":")
     if not attribute:
         raise InvalidInputError("Use the form package.module:function.")
-    target = getattr(importlib.import_module(module_name), attribute, None)
+    home = Path(args.home or default_home()).expanduser().resolve()  # before changing folder
+    if args.dir:
+        if not Path(args.dir).is_dir():
+            raise NotFoundError(f"No such folder: {args.dir}")
+        os.chdir(args.dir)
+    _import_from_current_folder()
+    try:
+        module = importlib.import_module(module_name)
+    except ModuleNotFoundError as exc:
+        if exc.name is None or not f"{module_name}.".startswith(f"{exc.name}."):
+            raise  # the module exists, but something it imports does not
+        raise NotFoundError(f"No module named {module_name!r} in {Path.cwd()}.") from exc
+    target = getattr(module, attribute, None)
     if not isinstance(target, Pipeline):
         raise InvalidInputError(f"{args.target} is not a function decorated with @pipeline.")
     params = dict(_key_value(item) for item in args.param)
-    workspace = Workspace(args.home)
-    workspace.close()
-    mlops_lab.set_workspace(args.home)
+    mlops_lab.set_workspace(home)
     try:
         run_pipeline(target, **params)
     finally:
@@ -257,6 +342,12 @@ def _import(args: argparse.Namespace) -> int:
     count = import_workspace(args.archive, args.home or default_home(), force=args.force)
     print(f"Imported {count} files into {args.home or default_home()}")
     return 0
+
+
+def _import_from_current_folder() -> None:
+    """Find the user's own modules, as ``python -m`` does. The ``mlops-lab`` script does not."""
+    if not {"", str(Path.cwd())} & set(sys.path):
+        sys.path.insert(0, str(Path.cwd()))
 
 
 def _key_value(text: str) -> tuple[str, Any]:

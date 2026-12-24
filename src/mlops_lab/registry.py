@@ -14,7 +14,7 @@ from mlops_lab.errors import InvalidInputError, NotFoundError
 from mlops_lab.models import ModelVersion, RegisteredModel
 from mlops_lab.tracking import FLAVOR_FILE, MODEL_FILE, TrackingStore
 
-_RUN_URI = re.compile(r"^runs:/(?P<run_id>[0-9a-f]{32})/(?P<path>[\w./-]+)$")
+_RUN_URI = re.compile(r"^runs:/(?P<run_id>[0-9a-f]{32})/(?P<path>[\w./ -]+)$")
 _MODEL_URI = re.compile(r"^models:/(?P<name>[^/@]+)(?:/(?P<version>\d+)|@(?P<alias>[\w.-]+))$")
 _NAME = re.compile(r"^[\w.-]{1,64}$")
 
@@ -58,6 +58,16 @@ class ModelRegistry:
         with self._db.connect() as conn:
             found = self._load(conn, name)
         return found[0] if found else None
+
+    def set_description(self, name: str, description: str) -> None:
+        with self._db.connect() as conn:
+            changed = conn.execute(
+                "UPDATE registered_models SET description = ? WHERE name = ?",
+                (description.strip(), name),
+            ).rowcount
+            if not changed:
+                raise NotFoundError(f"No registered model named {name!r}.")
+            audit.record(conn, "describe_model", name)
 
     def set_alias(self, name: str, alias: str, version: int) -> None:
         """Point ``alias`` at ``version``, moving it if it already exists."""
