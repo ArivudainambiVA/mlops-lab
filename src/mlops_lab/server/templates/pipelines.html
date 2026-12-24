@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, empty, pill, progress %}
+{% block title %}Pipelines{% endblock %}
+{% block content %}
+{% if summaries %}
+<section class="card flush">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Pipeline</th><th>State</th><th>Progress</th><th>Steps</th><th>Cached</th><th>Started</th></tr></thead>
+    <tbody>
+    {% for s in summaries %}
+      <tr>
+        <td><a href="/pipelines/{{ s.run.id }}">{{ s.run.name }}</a></td>
+        <td>{% if s.failed %}{{ pill("Failed", "bad") }}{% elif s.state == "RUNNING" %}{{ pill("Running", "info") }}{% else %}{{ pill("Completed", "ok") }}{% endif %}</td>
+        <td style="min-width: 10rem">{{ progress(s.done, s.total, "bad" if s.failed else ("run" if s.state == "RUNNING" else "ok")) }}</td>
+        <td class="num">{{ s.done }}/{{ s.total }}</td>
+        <td class="num">{{ s.cached }}</td>
+        <td>{{ s.run.start_time|when }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% else %}
+  {{ empty("No pipelines have run yet. Write one with @lab.step and @lab.pipeline, then run it.", "mlops-lab run-pipeline myproject.pipelines:train") }}
+{% endif %}
+{% endblock %}

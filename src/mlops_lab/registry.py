@@ -6,13 +6,15 @@ import re
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
+from mlops_lab import audit
 from mlops_lab.db import Database, utc_now
 from mlops_lab.errors import InvalidInputError, NotFoundError
 from mlops_lab.models import ModelVersion, RegisteredModel
-from mlops_lab.tracking import MODEL_FILE, TrackingStore
+from mlops_lab.tracking import FLAVOR_FILE, MODEL_FILE, TrackingStore
 
-_RUN_URI = re.compile(r"^runs:/(?P<run_id>[0-9a-f]{32})/(?P<path>[\w./-]+)$")
+_RUN_URI = re.compile(r"^runs:/(?P<run_id>[0-9a-f]{32})/(?P<path>[\w./ -]+)$")
 _MODEL_URI = re.compile(r"^models:/(?P<name>[^/@]+)(?:/(?P<version>\d+)|@(?P<alias>[\w.-]+))$")
 _NAME = re.compile(r"^[\w.-]{1,64}$")
 
@@ -45,6 +47,7 @@ class ModelRegistry:
                 " VALUES (?, ?, ?, ?, ?)",
                 (name, version, source, run_id, created_at),
             )
+            audit.record(conn, "register_model", f"{name} v{version}", source)
         return ModelVersion(name, version, source, run_id, created_at)
 
     def list_models(self) -> list[RegisteredModel]:
@@ -55,6 +58,16 @@ class ModelRegistry:
         with self._db.connect() as conn:
             found = self._load(conn, name)
         return found[0] if found else None
+
+    def set_description(self, name: str, description: str) -> None:
+        with self._db.connect() as conn:
+            changed = conn.execute(
+                "UPDATE registered_models SET description = ? WHERE name = ?",
+                (description.strip(), name),
+            ).rowcount
+            if not changed:
+                raise NotFoundError(f"No registered model named {name!r}.")
+            audit.record(conn, "describe_model", name)
 
     def set_alias(self, name: str, alias: str, version: int) -> None:
         """Point ``alias`` at ``version``, moving it if it already exists."""
@@ -71,12 +84,14 @@ class ModelRegistry:
                 " VALUES (?, ?, ?)",
                 (name, alias, version),
             )
+            audit.record(conn, "set_alias", f"{name}@{alias}", f"version {version}")
 
     def delete_alias(self, name: str, alias: str) -> None:
         with self._db.connect() as conn:
             conn.execute(
                 "DELETE FROM model_aliases WHERE model_name = ? AND alias = ?", (name, alias)
             )
+            audit.record(conn, "delete_alias", f"{name}@{alias}")
 
     def resolve_model_file(self, uri: str) -> Path:
         """Turn a ``models:/`` or ``runs:/`` URI into the path of the pickled model."""
@@ -90,6 +105,53 @@ class ModelRegistry:
         if not file.is_file():
             raise NotFoundError(f"Model file for {uri!r} is missing: {file}")
         return file
+
+    def resolve_version(self, uri: str) -> ModelVersion | None:
+        """The registered version behind a ``models:/`` URI, or None for a ``runs:/`` URI."""
+        match = _MODEL_URI.match(uri)
+        if match is None:
+            return None
+        return self._resolve_version(match["name"], match["version"], match["alias"])
+
+    def flavor(self, uri: str) -> dict[str, Any] | None:
+        """The ``MLmodel.json`` saved with the model, if there is one."""
+        import json
+
+        flavor_file = self.resolve_model_file(uri).with_name(FLAVOR_FILE)
+        if not flavor_file.is_file():
+            return None
+        return json.loads(flavor_file.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
+
+    def lineage(self, name: str, version: int) -> dict[str, Any]:
+        """Where a model version came from and how it is used: its run, metrics and aliases."""
+        model = self.get_model(name)
+        if model is None:
+            raise NotFoundError(f"No registered model named {name!r}.")
+        found = [v for v in model.versions if v.version == version]
+        if not found:
+            raise NotFoundError(f"Model {name!r} has no version {version}.")
+        item = found[0]
+        run = self._tracking.get_run(item.run_id)
+        with self._db.connect() as conn:
+            served = conn.execute(
+                "SELECT COUNT(*) FROM predictions WHERE model_name = ? AND version = ?",
+                (name, version),
+            ).fetchone()[0]
+        return {
+            "model": name,
+            "version": version,
+            "source": item.source,
+            "aliases": list(item.aliases),
+            "run": None
+            if run is None
+            else {
+                "id": run.id,
+                "name": run.name,
+                "params": run.params,
+                "metrics": run.metrics,
+            },
+            "predictions_served": int(served),
+        }
 
     def _resolve_version(self, name: str, version: str | None, alias: str | None) -> ModelVersion:
         model = self.get_model(name)

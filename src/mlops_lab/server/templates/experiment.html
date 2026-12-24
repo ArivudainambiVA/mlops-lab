@@ -1,28 +1,58 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, empty %}
+{% from "_macros.html" import status, empty, ai_button %}
 {% block title %}{{ experiment.name }}{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/experiments">Experiments</a> / </p>
-<h1>{{ experiment.name }}</h1>
+<div class="crumbs"><a href="/experiments">Experiments</a> / {{ experiment.name }}</div>
+<div class="card-head">
+  <h1>{{ experiment.name }}</h1>
+  <span class="muted">{{ experiment.run_count }} run(s)</span>
+</div>
 
-{% if runs %}
-<form method="get" action="/compare">
-  <div class="toolbar">
-    <span class="muted">{{ runs|length }} run{{ "" if runs|length == 1 else "s" }}. Tick runs to compare them side by side (up to 6).</span>
-    <button class="btn" type="submit">Compare selected</button>
+<div class="grid-2">
+  <section class="card">
+    <h2>Tags</h2>
+    {% for k, v in experiment.tags.items() %}<span class="tag"><b>{{ k }}</b> {{ v }}</span>{% else %}<p class="muted">No tags yet.</p>{% endfor %}
+    <form class="form-row" method="post" action="/experiments/{{ experiment.id }}/tags">
+      <label>Key <input type="text" name="key" required></label>
+      <label>Value <input type="text" name="value" required></label>
+      <button class="btn btn-small" type="submit">Add tag</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Rename</h2>
+    <form class="form-row" method="post" action="/experiments/{{ experiment.id }}/rename">
+      <label>New name <input type="text" name="name" value="{{ experiment.name }}" required></label>
+      <button class="btn btn-small btn-ghost" type="submit">Rename</button>
+    </form>
+  </section>
+</div>
+
+<section class="card flush">
+  <div class="card-head" style="padding: 1rem 1.25rem 0">
+    <h2 style="margin:0">Runs</h2>
+    <form class="inline" method="get" action="/experiments/{{ experiment.id }}">
+      <input type="text" name="q" value="{{ q }}" placeholder="metrics.loss &lt; 0.5 and tags.team = 'data'" size="44" aria-label="Search runs">
+      <button class="btn btn-small" type="submit">Search</button>
+      {% if q %}<a href="/experiments/{{ experiment.id }}">clear</a>{% endif %}
+    </form>
   </div>
-  <div class="card flush table-wrap">
-    <table>
+  <div style="padding: 0.6rem 1.25rem">
+    {% call ai_button("/experiments/" ~ experiment.id ~ "/ask", "Ask") %}
+      <input type="text" name="question" value="{{ asked }}" placeholder="Or ask in plain English: runs with loss below 0.5" size="52" maxlength="500" aria-label="Ask in plain English" required>
+    {% endcall %}
+    {% if asked and q %}<p class="hint">AI read "{{ asked }}" as <code>{{ q }}</code>. Check that this is what you meant.</p>{% endif %}
+  </div>
+  {% if runs %}
+  <form method="get" action="/compare">
+    <div class="table-wrap"><table>
       <thead>
-        {% if param_keys or metric_keys %}
         <tr class="group">
-          <th colspan="5"></th>
+          <th colspan="4">Run</th>
           {% if param_keys %}<th colspan="{{ param_keys|length }}">Parameters</th>{% endif %}
           {% if metric_keys %}<th colspan="{{ metric_keys|length }}">Metrics</th>{% endif %}
         </tr>
-        {% endif %}
         <tr>
-          <th></th><th>Run</th><th>Status</th><th>Started</th><th>Duration</th>
+          <th>Compare</th><th>Run</th><th>Status</th><th>Started</th>
           {% for k in param_keys %}<th>{{ k }}</th>{% endfor %}
           {% for k in metric_keys %}<th>{{ k }}</th>{% endfor %}
         </tr>
@@ -30,20 +60,20 @@
       <tbody>
       {% for run in runs %}
         <tr>
-          <td><input type="checkbox" name="run" value="{{ run.id }}" aria-label="Select {{ run.name }}"></td>
-          <td><a href="/runs/{{ run.id }}">{{ run.name }}</a></td>
+          <td><input type="checkbox" name="run" value="{{ run.id }}" aria-label="Compare {{ run.name }}"></td>
+          <td><a href="/runs/{{ run.id }}">{{ run.name }}</a>{% if run.parent_run_id %} <span class="muted">child</span>{% endif %}</td>
           <td>{{ status(run.status) }}</td>
-          <td class="muted">{{ run.start_time|when }}</td>
-          <td class="muted">{{ run|duration }}</td>
+          <td>{{ run.start_time|when }}</td>
           {% for k in param_keys %}<td>{{ run.params.get(k, "-") }}</td>{% endfor %}
-          {% for k in metric_keys %}<td class="num">{{ run.metrics[k]|number if k in run.metrics else "-" }}</td>{% endfor %}
+          {% for k in metric_keys %}<td class="num">{{ run.metrics.get(k)|number if run.metrics.get(k) is not none else "-" }}</td>{% endfor %}
         </tr>
       {% endfor %}
       </tbody>
-    </table>
-  </div>
-</form>
-{% else %}
-  {{ empty("This experiment has no runs yet.") }}
-{% endif %}
+    </table></div>
+    <div style="padding: 0.75rem 1.25rem"><button class="btn btn-small" type="submit">Compare selected</button></div>
+  </form>
+  {% else %}
+    {{ empty("No runs match this view." if q else "This experiment has no runs yet.") }}
+  {% endif %}
+</section>
 {% endblock %}

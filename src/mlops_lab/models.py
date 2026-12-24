@@ -15,6 +15,7 @@ class Experiment:
     name: str
     created_at: str
     run_count: int = 0
+    tags: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -25,9 +26,13 @@ class Run:
     status: str
     start_time: str
     end_time: str | None
+    notes: str = ""
     params: dict[str, str] = field(default_factory=dict)
+    tags: dict[str, str] = field(default_factory=dict)
     # Latest value of every metric (the value logged at the highest step).
     metrics: dict[str, float] = field(default_factory=dict)
+    # The run this one belongs to: a sweep trial or a pipeline step belongs to its parent run.
+    parent_run_id: str | None = None
 
 
 @dataclass(frozen=True)

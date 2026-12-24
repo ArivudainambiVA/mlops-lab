@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Audit{% endblock %}
+{% block content %}
+<section class="card flush">
+  <h2>Change history</h2>
+  {% if entries %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>When</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+    <tbody>
+    {% for e in entries %}
+      <tr>
+        <td>{{ e.created_at|when }}</td>
+        <td>{{ e.action|replace("_", " ") }}</td>
+        <td><code>{{ e.target }}</code></td>
+        <td class="wrap">{{ e.detail }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+    {{ empty("Nothing has changed yet. Registering models, moving aliases, deleting runs and renaming experiments all appear here.") }}
+  {% endif %}
+</section>
+<p class="hint">mlops-lab is single-user, so this is a record of what happened, not an access control.</p>
+{% endblock %}

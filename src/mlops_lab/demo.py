@@ -10,8 +10,10 @@ from __future__ import annotations
 import csv
 import random
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import overload
 
 import mlops_lab as lab
 
@@ -27,8 +29,20 @@ class LinearModel:
     slope: float = 0.0
     intercept: float = 0.0
 
-    def predict(self, x: float) -> float:
-        return self.slope * x + self.intercept
+    @overload
+    def predict(self, x: float) -> float: ...
+    @overload
+    def predict(self, x: Sequence[float | Sequence[float]]) -> list[float]: ...
+    def predict(self, x: float | Sequence[float | Sequence[float]]) -> float | list[float]:
+        """Accepts one number, or a list of inputs as sent by ``mlops-lab serve`` and ``predict``
+        (each one a number or a one-column row)."""
+        if not isinstance(x, Sequence):
+            return self.slope * x + self.intercept
+        outputs = []
+        for row in x:
+            (value,) = row if isinstance(row, Sequence) else (row,)
+            outputs.append(self.slope * value + self.intercept)
+        return outputs
 
 
 def make_data(seed: int = 7, size: int = 100) -> tuple[Data, Data]:

@@ -40,10 +40,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Arivudainambi03/mlops-lab"
-Source = "https://github.com/Arivudainambi03/mlops-lab"
-Issues = "https://github.com/Arivudainambi03/mlops-lab/issues"
-Changelog = "https://github.com/Arivudainambi03/mlops-lab/blob/master/CHANGELOG.md"
+Homepage = "https://github.com/ArivudainambiVA/mlops-lab"
+Source = "https://github.com/ArivudainambiVA/mlops-lab"
+Issues = "https://github.com/ArivudainambiVA/mlops-lab/issues"
+Changelog = "https://github.com/ArivudainambiVA/mlops-lab/blob/master/CHANGELOG.md"
 
 [project.scripts]
 mlops-lab = "mlops_lab.cli:main"

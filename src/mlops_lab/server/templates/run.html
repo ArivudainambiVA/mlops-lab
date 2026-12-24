@@ -1,68 +1,118 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, alias %}
+{% from "_macros.html" import status, alias, ai_button, ai_answer %}
 {% block title %}{{ run.name }}{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/experiments">Experiments</a> / <a href="/experiments/{{ experiment.id }}">{{ experiment.name }}</a> /</p>
+<div class="crumbs">
+  <a href="/experiments">Experiments</a>
+  {% if experiment %} / <a href="/experiments/{{ experiment.id }}">{{ experiment.name }}</a>{% endif %}
+  / {{ run.name }}
+</div>
 <h1>{{ run.name }} {{ status(run.status) }}</h1>
-<p class="muted meta">Started {{ run.start_time|when }} &middot; Duration {{ run|duration }} &middot; <code>{{ run.id }}</code></p>
+<p class="muted">Started {{ run.start_time|when }}{% if run.end_time %} &middot; finished {{ run.end_time|when }}{% endif %} &middot; <code>{{ run.id }}</code></p>
+
+{% if not explanation %}{{ ai_button("/runs/" ~ run.id ~ "/explain", "Why did this fail?" if run.status == "FAILED" else "Explain this run") if error or run.status != "FAILED" }}{% endif %}
+{{ ai_answer(explanation) }}
+
+{% if error %}
+<section class="card">
+  <h2>What went wrong</h2>
+  {% if error[0].id != run.id %}<p>It happened in <a href="/runs/{{ error[0].id }}">{{ error[0].name }}</a>.</p>{% endif %}
+  <pre class="code">{{ error[1][-3000:] }}</pre>
+</section>
+{% endif %}
+
+{% if pipeline %}
+<div class="notice">This is a pipeline run. <a href="/pipelines/{{ run.id }}">Open the step graph</a>.</div>
+{% endif %}
 
 <div class="grid-2">
   <section class="card">
     <h2>Parameters</h2>
     {% if run.params %}
-    <table class="kv">
-      {% for k, v in run.params.items()|sort %}<tr><th>{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}
-    </table>
-    {% else %}<p class="muted">No parameters logged.</p>{% endif %}
-  </section>
-
-  <section class="card">
+    <table class="kv"><tbody>{% for k, v in run.params.items() %}<tr><th>{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="muted">No parameters were logged.</p>{% endif %}
     <h2>Metrics</h2>
     {% if run.metrics %}
-    <table class="kv">
-      {% for k, v in run.metrics.items()|sort %}<tr><th>{{ k }}</th><td class="num">{{ v|number }}</td></tr>{% endfor %}
-    </table>
-    <p class="muted hint">Latest value of each metric.</p>
-    {% else %}<p class="muted">No metrics logged.</p>{% endif %}
+    <table class="kv"><tbody>{% for k, v in run.metrics.items() %}<tr><th>{{ k }}</th><td class="num">{{ v|number }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="muted">No metrics were logged.</p>{% endif %}
   </section>
 
   <section class="card">
-    <h2>Artifacts</h2>
-    {% if artifacts %}
-    <ul class="files">
-      {% for a in artifacts %}<li><a href="/runs/{{ run.id }}/artifacts/{{ a }}">{{ a }}</a></li>{% endfor %}
-    </ul>
-    {% else %}<p class="muted">No artifacts logged.</p>{% endif %}
+    <h2>Tags</h2>
+    {% for k, v in run.tags.items() %}<span class="tag"><b>{{ k }}</b> {{ v }}</span>{% else %}<p class="muted">No tags yet.</p>{% endfor %}
+    <form class="form-row" method="post" action="/runs/{{ run.id }}/tags">
+      <label>Key <input type="text" name="key" required></label>
+      <label>Value <input type="text" name="value" required></label>
+      <button class="btn btn-small" type="submit">Add tag</button>
+    </form>
+    <h2>Notes</h2>
+    <form class="stack" method="post" action="/runs/{{ run.id }}/notes">
+      <textarea name="notes" aria-label="Notes">{{ run.notes }}{% if draft %}{{ "\n\n" if run.notes }}{{ draft.text }}{% endif %}</textarea>
+      <div><button class="btn btn-small" type="submit">Save notes</button></div>
+    </form>
+    {% if draft %}<p class="hint">Drafted by {{ draft.model }} and not saved yet. It may be wrong: check it, edit it, then save.</p>
+    {% else %}{{ ai_button("/runs/" ~ run.id ~ "/draft-notes", "Draft notes with AI") }}{% endif %}
   </section>
 </div>
 
-{% if logged_models or registered %}
+{% if charts %}
 <section class="card">
-  <h2>Model registry</h2>
-  {% for v in registered %}
-    <p>Registered as <a href="/models/{{ v.model_name }}">{{ v.model_name }}</a> version {{ v.version }}
-      {% for a in v.aliases %}{{ alias(a) }} {% endfor %}</p>
-  {% endfor %}
-  {% for name in logged_models %}
-  <form class="inline" method="post" action="/runs/{{ run.id }}/register">
-    <input type="hidden" name="model" value="{{ name }}">
-    <label>Register <code>{{ name }}</code> as
-      <input type="text" name="name" placeholder="model name, e.g. house-price" required pattern="[\w.\-]{1,64}"></label>
-    <button class="btn" type="submit">Register</button>
-  </form>
-  {% endfor %}
+  <h2>Charts</h2>
+  <div class="grid-2">
+  {% for key, chart in charts.items() %}<div><h3>{{ key }}</h3>{{ chart }}</div>{% endfor %}
+  </div>
 </section>
 {% endif %}
 
-{% if charts %}
-<h2>Metric history</h2>
-<div class="grid-2">
-  {% for key, chart in charts.items() %}
-  <section class="card">
-    <div class="chart-head"><h3>{{ key }}</h3><span class="muted">latest {{ run.metrics[key]|number }}</span></div>
-    {{ chart }}
-  </section>
-  {% endfor %}
-</div>
+{% if children %}
+<section class="card flush">
+  <h2>{% if pipeline %}Steps{% else %}Child runs{% endif %}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Run</th><th>Status</th><th>Metrics</th><th>Cached</th></tr></thead>
+    <tbody>
+    {% for c in children %}
+      <tr>
+        <td><a href="/runs/{{ c.id }}">{{ c.name }}</a></td>
+        <td>{{ status(c.status) }}</td>
+        <td>{% for k, v in c.metrics.items() %}{{ k }}={{ v|number }} {% endfor %}</td>
+        <td>{{ "yes" if c.tags.get("step.cached") == "true" else "no" if "step.cached" in c.tags else "-" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
 {% endif %}
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Artifacts</h2>
+    <ul class="files">
+      {% for a in artifacts %}<li><a href="/runs/{{ run.id }}/artifacts/{{ a }}">{{ a }}</a></li>{% else %}<li class="muted">No artifacts.</li>{% endfor %}
+    </ul>
+    {% if datasets_used %}
+      <h3>Datasets used</h3>
+      <p>{% for d in datasets_used %}<a href="/datasets/{{ d }}">{{ d }}</a> {% endfor %}</p>
+    {% endif %}
+    {% for item in registered %}<p>Registered as <a href="/models/{{ item.model_name }}">{{ item.model_name }} v{{ item.version }}</a></p>{% endfor %}
+  </section>
+
+  <section class="card">
+    <h2>Register a model</h2>
+    {% if logged_models %}
+    <form class="form-row" method="post" action="/runs/{{ run.id }}/register">
+      <label>Model name <input type="text" name="name" placeholder="churn" required></label>
+      <input type="hidden" name="model" value="{{ logged_models[0] }}">
+      <button class="btn btn-small" type="submit">Register</button>
+    </form>
+    <p class="hint">Logged model folder: <code>{{ logged_models[0] }}</code></p>
+    {% else %}
+      <p class="muted">This run did not log a model.</p>
+    {% endif %}
+    <h2>Delete</h2>
+    <form method="post" action="/runs/{{ run.id }}/delete" onsubmit="return confirm('Delete this run and its child runs?')">
+      <button class="btn btn-small btn-danger" type="submit">Delete run</button>
+    </form>
+    <p class="hint">Runs behind a registered model version cannot be deleted.</p>
+  </section>
+</div>
 {% endblock %}

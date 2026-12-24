@@ -7,18 +7,30 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <aside class="sidebar">
-    <a class="brand" href="/">mlops<span>-lab</span></a>
-    <nav>
-      {% for key, label, href in nav %}
-      <a href="{{ href }}"{% if key == active %} class="active"{% endif %}>{{ label }}</a>
+  {% from "_macros.html" import icon %}
+  <header class="topbar">
+    <div class="topbar-row">
+      <a class="brand" href="/"><span class="brand-mark">{{ icon("flask") }}</span> mlops-lab</a>
+      <span class="env-pill" title="{{ workspace_path }}">Local workspace</span>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      {% for key, label, href, description, name in nav %}
+      <a class="tab{% if key == active %} active{% endif %}" href="{{ href }}" title="{{ description }}">
+        <span class="tab-icon">{{ icon(name) }}</span>
+        <span class="tab-label">{{ label }}</span>
+      </a>
       {% endfor %}
     </nav>
-    <div class="sidebar-foot">
-      <div>v{{ version }}</div>
-      <div class="path" title="{{ workspace_path }}">{{ workspace_path }}</div>
+    {% for key, label, href, description, name in nav %}{% if key == active %}
+    <div class="banner">
+      <div class="banner-title">{{ label }}</div>
+      <p class="banner-sub">{{ description }}</p>
     </div>
-  </aside>
-  <main>{% block content %}{% endblock %}</main>
+    {% endif %}{% endfor %}
+  </header>
+  <main class="page">{% block content %}{% endblock %}</main>
+  <footer class="footer">
+    mlops-lab v{{ version }} &middot; <span class="path" title="{{ workspace_path }}">{{ workspace_path }}</span>
+  </footer>
 </body>
 </html>

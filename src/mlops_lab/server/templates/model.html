@@ -1,46 +1,79 @@
 {% extends "base.html" %}
-{% from "_macros.html" import alias %}
+{% from "_macros.html" import alias, empty, ai_button %}
 {% block title %}{{ model.name }}{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/models">Models</a> / </p>
+<div class="crumbs"><a href="/models">Models</a> / {{ model.name }}</div>
 <h1>{{ model.name }}</h1>
-{% if model.description %}<p class="muted">{{ model.description }}</p>{% endif %}
+{% if model.description %}<p class="lead">{{ model.description }}</p>{% endif %}
+{% if result %}<div class="notice">{{ result }}</div>{% endif %}
 
-<div class="card flush table-wrap">
-  <table>
-    <thead><tr><th>Version</th><th>Created</th><th>Source run</th><th>Aliases</th><th>Set alias</th></tr></thead>
+<section class="card flush">
+  <h2>Versions and lineage</h2>
+  {% if model.versions %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Version</th><th>Aliases</th><th>Trained in run</th><th>Metrics</th><th>Served</th><th>Created</th></tr></thead>
     <tbody>
     {% for v in model.versions %}
+      {% set lin = lineages.get(v.version) %}
       <tr>
         <td><strong>v{{ v.version }}</strong></td>
-        <td class="muted">{{ v.created_at|when }}</td>
-        <td><a href="/runs/{{ v.run_id }}">{{ v.run_id[:8] }}</a></td>
         <td>
           {% for a in v.aliases %}
-          <form class="chip-form" method="post" action="/models/{{ model.name }}/aliases/{{ a }}/delete">
-            {{ alias(a) }}<button class="chip-x" type="submit" title="Remove alias {{ a }}" aria-label="Remove alias {{ a }}">&times;</button>
-          </form>
-          {% endfor %}
+            <form class="chip-form" method="post" action="/models/{{ model.name }}/aliases/{{ a }}/delete">
+              {{ alias(a) }}<button class="chip-x" type="submit" title="Remove alias {{ a }}" aria-label="Remove alias {{ a }}">&times;</button>
+            </form>
+          {% else %}<span class="muted">none</span>{% endfor %}
         </td>
-        <td>
-          <form class="inline" method="post" action="/models/{{ model.name }}/aliases">
-            <input type="hidden" name="version" value="{{ v.version }}">
-            <input type="text" name="alias" list="common-aliases" placeholder="alias" required pattern="[\w.\-]{1,64}">
-            <button class="btn btn-small" type="submit">Set</button>
-          </form>
-        </td>
+        <td>{% if lin and lin.run %}<a href="/runs/{{ lin.run.id }}">{{ lin.run.name }}</a>{% else %}-{% endif %}</td>
+        <td>{% if lin and lin.run %}{% for k, val in lin.run.metrics.items() %}{{ k }}={{ val|number }} {% else %}-{% endfor %}{% endif %}</td>
+        <td class="num">{{ lin.predictions_served if lin else 0 }}</td>
+        <td>{{ v.created_at|when }}</td>
       </tr>
     {% endfor %}
     </tbody>
-  </table>
-  <datalist id="common-aliases"><option value="staging"><option value="production"></datalist>
+  </table></div>
+  {% else %}
+    {{ empty("No versions yet. Open a run that logged a model and register it from its page.") }}
+  {% endif %}
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Set an alias</h2>
+    <form class="form-row" method="post" action="/models/{{ model.name }}/aliases">
+      <label>Alias <input type="text" name="alias" value="production" required></label>
+      <label>Version <input type="number" name="version" min="1" required></label>
+      <button class="btn btn-small" type="submit">Set alias</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Promote if better</h2>
+    <form class="stack" method="post" action="/models/{{ model.name }}/promote">
+      <div class="form-row">
+        <label>Version <input type="number" name="version" min="1" required></label>
+        <label>Metric <input type="text" name="metric" value="accuracy" required></label>
+        <label>Alias <input type="text" name="alias" value="production" required></label>
+      </div>
+      <label><input type="checkbox" name="lower_is_better" value="true"> Lower is better (for losses)</label>
+      <div><button class="btn btn-small" type="submit">Promote if better</button></div>
+    </form>
+    <p class="hint">The alias only moves if this version's run has a better value for the metric.</p>
+  </section>
 </div>
 
 <section class="card">
-  <h2>Load it from Python</h2>
-  <pre class="code">import mlops_lab as lab
+  <h2>Description</h2>
+  <form class="stack" method="post" action="/models/{{ model.name }}/description">
+    <textarea name="description" aria-label="Description">{{ draft.text if draft else model.description }}</textarea>
+    <div><button class="btn btn-small" type="submit">Save description</button></div>
+  </form>
+  {% if draft %}<p class="hint">Drafted by {{ draft.model }} and not saved yet. It may be wrong: check it, edit it, then save.</p>
+  {% else %}{{ ai_button("/models/" ~ model.name ~ "/draft-description", "Draft with AI") }}{% endif %}
+</section>
 
-model = lab.load_model("models:/{{ model.name }}/{{ model.latest.version }}")   # a fixed version
-model = lab.load_model("models:/{{ model.name }}@production")     # follows the alias</pre>
+<section class="card">
+  <h2>Serve it on this machine</h2>
+  <pre class="code">mlops-lab serve models:/{{ model.name }}@production --port 5001</pre>
+  <p class="hint">Then POST <code>{"inputs": [...]}</code> to <code>http://127.0.0.1:5001/invocations</code>.</p>
 </section>
 {% endblock %}

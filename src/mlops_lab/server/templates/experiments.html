@@ -2,23 +2,32 @@
 {% from "_macros.html" import empty %}
 {% block title %}Experiments{% endblock %}
 {% block content %}
-<h1>Experiments</h1>
+<section class="card">
+  <h2>New experiment</h2>
+  <form class="form-row" method="post" action="/experiments">
+    <label>Name <input type="text" name="name" placeholder="churn-model" required></label>
+    <button class="btn" type="submit">+ Create experiment</button>
+  </form>
+  <p class="hint">Experiments group runs. From Python: <code>lab.set_experiment("churn-model")</code>.</p>
+</section>
+
 {% if experiments %}
-<div class="card flush table-wrap">
-  <table>
-    <thead><tr><th>Name</th><th>Runs</th><th>Created</th></tr></thead>
+<section class="card flush">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Experiment</th><th>Runs</th><th>Tags</th><th>Created</th></tr></thead>
     <tbody>
     {% for e in experiments %}
       <tr>
         <td><a href="/experiments/{{ e.id }}">{{ e.name }}</a></td>
-        <td>{{ e.run_count }}</td>
-        <td class="muted">{{ e.created_at|when }}</td>
+        <td class="num">{{ e.run_count }}</td>
+        <td>{% for k, v in e.tags.items() %}<span class="tag"><b>{{ k }}</b> {{ v }}</span>{% endfor %}</td>
+        <td>{{ e.created_at|when }}</td>
       </tr>
     {% endfor %}
     </tbody>
-  </table>
-</div>
+  </table></div>
+</section>
 {% else %}
-  {{ empty("No experiments yet. Create one from Python, or load sample data.", "mlops-lab demo") }}
+  {{ empty("No experiments yet. Create one above, or load sample data.", "mlops-lab demo") }}
 {% endif %}
 {% endblock %}
